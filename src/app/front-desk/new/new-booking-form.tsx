@@ -1,0 +1,110 @@
+"use client";
+
+import { useActionState, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { toast } from "sonner";
+import { createBooking, type ActionState } from "../actions";
+import { Card } from "@/components/ui/card";
+import { Field, Input, Select } from "@/components/ui/field";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { naira } from "@/lib/utils";
+
+type RoomOption = { id: string; number: string; type: string; rate: number };
+
+function iso(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+export function NewBookingForm({ rooms }: { rooms: RoomOption[] }) {
+  const router = useRouter();
+  const [state, formAction] = useActionState<ActionState, FormData>(createBooking, null);
+
+  const today = useMemo(() => new Date(), []);
+  const tomorrow = useMemo(() => new Date(Date.now() + 86_400_000), []);
+
+  const [roomId, setRoomId] = useState("");
+  const [checkIn, setCheckIn] = useState(iso(today));
+  const [checkOut, setCheckOut] = useState(iso(tomorrow));
+
+  const selectedRoom = rooms.find((r) => r.id === roomId);
+  const nights = useMemo(() => {
+    const ms = new Date(checkOut).getTime() - new Date(checkIn).getTime();
+    return Math.max(0, Math.round(ms / 86_400_000));
+  }, [checkIn, checkOut]);
+  const estimate = selectedRoom && nights > 0 ? selectedRoom.rate * nights : 0;
+
+  useEffect(() => {
+    if (!state) return;
+    if (state.ok) {
+      toast.success(state.message);
+      router.push("/front-desk");
+    } else {
+      toast.error(state.message);
+    }
+  }, [state, router]);
+
+  return (
+    <div className="mx-auto max-w-lg space-y-6">
+      <header className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold tracking-tight">New booking</h1>
+        <Link href="/front-desk" className="text-sm font-medium text-muted-foreground hover:text-foreground">
+          Cancel
+        </Link>
+      </header>
+
+      <form action={formAction}>
+        <Card className="space-y-4">
+          <Field label="Guest name" htmlFor="guestName">
+            <Input id="guestName" name="guestName" required placeholder="e.g. Amaka Obi" autoComplete="off" />
+          </Field>
+
+          <Field label="Phone" htmlFor="guestPhone" hint="Optional">
+            <Input id="guestPhone" name="guestPhone" type="tel" placeholder="080..." autoComplete="off" />
+          </Field>
+
+          <Field label="Room" htmlFor="roomId">
+            <Select id="roomId" name="roomId" required value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+              <option value="" disabled>
+                {rooms.length ? "Choose a room" : "No rooms available"}
+              </option>
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  Room {r.number} — {r.type} ({naira(r.rate)}/night)
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Check-in" htmlFor="checkIn">
+              <Input id="checkIn" name="checkIn" type="date" required value={checkIn} onChange={(e) => setCheckIn(e.target.value)} />
+            </Field>
+            <Field label="Check-out" htmlFor="checkOut">
+              <Input id="checkOut" name="checkOut" type="date" required value={checkOut} min={checkIn} onChange={(e) => setCheckOut(e.target.value)} />
+            </Field>
+          </div>
+
+          <Field label="Booking source" htmlFor="channel">
+            <Select id="channel" name="channel" defaultValue="front_desk">
+              <option value="front_desk">Front desk (walk-in)</option>
+              <option value="phone">Phone</option>
+              <option value="online">Online</option>
+            </Select>
+          </Field>
+
+          <div className="flex items-center justify-between rounded-lg bg-muted px-3 py-2.5 text-sm">
+            <span className="text-muted-foreground">
+              {nights > 0 ? `${nights} night${nights > 1 ? "s" : ""}` : "Select dates"}
+            </span>
+            <span className="font-semibold">{naira(estimate)}</span>
+          </div>
+
+          <SubmitButton className="w-full" size="lg" disabled={rooms.length === 0}>
+            Create booking
+          </SubmitButton>
+        </Card>
+      </form>
+    </div>
+  );
+}

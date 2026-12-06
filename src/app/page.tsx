@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { prisma } from "@/lib/db";
 import { Card } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/stat-card";
 import { naira } from "@/lib/utils";
 
 export default function TodayPage() {
@@ -70,15 +71,20 @@ async function TodayContent() {
       </header>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Arrivals" value={arrivals.length} hint="expected today" />
-        <Stat label="Departures" value={departures.length} hint="due to check out" />
-        <Stat label="In house" value={inHouse} hint="guests staying" />
-        <Stat label="Rooms" value={`${occupied}/${totalRooms}`} hint={`${ready} ready to sell`} />
+        <StatCard tone="blue" label="Arrivals" value={arrivals.length} sub="expected today" />
+        <StatCard tone="amber" label="Departures" value={departures.length} sub="due to check out" />
+        <StatCard tone="brand" label="In house" value={inHouse} sub="guests staying" />
+        <StatCard tone="slate" label="Rooms" value={`${occupied}/${totalRooms}`} sub={`${ready} ready to sell`} />
       </section>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Stat label="Payments today" value={naira(todayRevenue)} hint="money received" accent />
-        <Stat label="Outstanding" value={naira(outstanding)} hint="unpaid invoice balances" />
+        <StatCard tone="green" label="Payments today" value={naira(todayRevenue)} sub="money received" />
+        <StatCard
+          tone={outstanding > 0 ? "red" : "slate"}
+          label="Outstanding"
+          value={naira(outstanding)}
+          sub="unpaid invoice balances"
+        />
       </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -98,28 +104,6 @@ async function TodayContent() {
         </Card>
       </section>
     </div>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  hint,
-  accent,
-}: {
-  label: string;
-  value: string | number;
-  hint?: string;
-  accent?: boolean;
-}) {
-  return (
-    <Card className={accent ? "border-brand-200 bg-brand-50" : undefined}>
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-2xl font-bold tracking-tight ${accent ? "text-brand-800" : ""}`}>
-        {value}
-      </p>
-      {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
-    </Card>
   );
 }
 

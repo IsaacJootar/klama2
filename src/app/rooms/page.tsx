@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { prisma } from "@/lib/db";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { naira } from "@/lib/utils";
 import { ROOM_STATUS_ORDER, roomStatusMeta } from "@/lib/room";
 import { RoomActions } from "./room-actions";
@@ -10,8 +12,11 @@ import { RoomActions } from "./room-actions";
 export default function RoomsPage() {
   return (
     <div className="space-y-5">
-      <header>
+      <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Rooms</h1>
+        <Link href="/rooms/manage">
+          <Button variant="secondary" size="md">Manage</Button>
+        </Link>
       </header>
       <Suspense fallback={<BoardSkeleton />}>
         <RoomBoard />

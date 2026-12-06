@@ -1,16 +1,46 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { STATUS_META, fmtDate, type ReservationStatus } from "@/lib/reservation";
 import { RowActions } from "./row-actions";
 
-export default function FrontDeskPage() {
+type Filter = "active" | "arrivals" | "departures" | "departed";
+
+const TABS: { key: Filter; label: string }[] = [
+  { key: "active", label: "Active" },
+  { key: "arrivals", label: "Arrivals" },
+  { key: "departures", label: "Departures" },
+  { key: "departed", label: "Checked out" },
+];
+
+const EMPTY: Record<Filter, string> = {
+  active: "No active bookings yet.",
+  arrivals: "No arrivals expected today.",
+  departures: "No departures due today.",
+  departed: "No one has checked out yet.",
+};
+
+function dayRange(d = new Date()) {
+  const start = new Date(d);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { start, end };
+}
+
+export default function FrontDeskPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string }>;
+}) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Front desk</h1>
         <Link href="/front-desk/new">
@@ -19,54 +49,99 @@ export default function FrontDeskPage() {
       </header>
 
       <Suspense fallback={<ListSkeleton />}>
-        <ReservationList />
+        <ReservationList searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function ReservationList() {
+async function ReservationList({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
   await connection();
+  const { filter: raw } = await searchParams;
+  const filter: Filter = (["arrivals", "departures", "departed"] as const).includes(raw as never)
+    ? (raw as Filter)
+    : "active";
 
-  const reservations = await prisma.reservation.findMany({
-    where: { status: { in: ["booked", "checked_in"] } },
-    include: { guest: true, room: true },
-    orderBy: [{ status: "asc" }, { checkIn: "asc" }],
-  });
+  const { start, end } = dayRange();
+  let where: Prisma.ReservationWhereInput;
+  let orderBy: Prisma.ReservationOrderByWithRelationInput[];
 
-  if (reservations.length === 0) {
-    return (
-      <Card className="flex flex-col items-center gap-3 py-14 text-center">
-        <p className="text-sm text-muted-foreground">No active bookings yet.</p>
-        <Link href="/front-desk/new">
-          <Button>Create the first booking</Button>
-        </Link>
-      </Card>
-    );
+  if (filter === "arrivals") {
+    where = { status: "booked", checkIn: { gte: start, lt: end } };
+    orderBy = [{ checkIn: "asc" }];
+  } else if (filter === "departures") {
+    where = { status: "checked_in", checkOut: { gte: start, lt: end } };
+    orderBy = [{ checkOut: "asc" }];
+  } else if (filter === "departed") {
+    where = { status: "checked_out" };
+    orderBy = [{ checkOut: "desc" }];
+  } else {
+    where = { status: { in: ["booked", "checked_in"] } };
+    orderBy = [{ status: "asc" }, { checkIn: "asc" }];
   }
 
+  const reservations = await prisma.reservation.findMany({
+    where,
+    include: { guest: true, room: true },
+    orderBy,
+  });
+
   return (
-    <ul className="space-y-3">
-      {reservations.map((r) => {
-        const meta = STATUS_META[r.status as ReservationStatus] ?? STATUS_META.booked;
-        return (
-          <li key={r.id}>
-            <Card className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{r.guest.name}</p>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  Room {r.room?.number ?? "—"} · {fmtDate(r.checkIn)} – {fmtDate(r.checkOut)}
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-2">
-                <Badge tone={meta.tone}>{meta.label}</Badge>
-                <RowActions reservationId={r.id} status={r.status} />
-              </div>
-            </Card>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="space-y-4">
+      <nav className="flex gap-2 overflow-x-auto pb-1">
+        {TABS.map((t) => {
+          const active = t.key === filter;
+          const href = t.key === "active" ? "/front-desk" : `/front-desk?filter=${t.key}`;
+          return (
+            <Link
+              key={t.key}
+              href={href}
+              className={cn(
+                "shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                active
+                  ? "bg-brand-600 text-white"
+                  : "border border-border bg-surface text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {reservations.length === 0 ? (
+        <Card className="flex flex-col items-center gap-3 py-14 text-center">
+          <p className="text-sm text-muted-foreground">{EMPTY[filter]}</p>
+          {filter === "active" && (
+            <Link href="/front-desk/new">
+              <Button>Create the first booking</Button>
+            </Link>
+          )}
+        </Card>
+      ) : (
+        <ul className="space-y-3">
+          {reservations.map((r) => {
+            const meta = STATUS_META[r.status as ReservationStatus] ?? STATUS_META.booked;
+            return (
+              <li key={r.id}>
+                <Card className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{r.guest.name}</p>
+                    <p className="mt-0.5 text-sm text-muted-foreground">
+                      Room {r.room?.number ?? "—"} · {fmtDate(r.checkIn)} – {fmtDate(r.checkOut)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-2">
+                    <Badge tone={meta.tone}>{meta.label}</Badge>
+                    <RowActions reservationId={r.id} status={r.status} />
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 

@@ -71,7 +71,7 @@ export function ManageRooms({ types }: { types: RoomType[] }) {
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Rate / night (₦)" htmlFor="baseRate">
-              <Input id="baseRate" name="baseRate" type="number" min="1" step="500" required placeholder="45000" />
+              <Input id="baseRate" name="baseRate" type="number" min="1" step="1" required placeholder="45000" />
             </Field>
             <Field label="Sleeps" htmlFor="capacity">
               <Input id="capacity" name="capacity" type="number" min="1" step="1" required defaultValue={2} />

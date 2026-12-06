@@ -16,6 +16,9 @@ import {
 } from "@/lib/reservation";
 import { invoiceTotals, paymentState, PAYMENT_STATE } from "@/lib/invoice";
 import { RowActions } from "./row-actions";
+import { FilterBar } from "./filter-bar";
+
+type SP = { filter?: string; q?: string; pay?: string };
 
 type Filter = "active" | "arrivals" | "departures" | "departed";
 
@@ -41,11 +44,7 @@ function dayRange(d = new Date()) {
   return { start, end };
 }
 
-export default function FrontDeskPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ filter?: string }>;
-}) {
+export default function FrontDeskPage({ searchParams }: { searchParams: Promise<SP> }) {
   return (
     <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
@@ -62,12 +61,14 @@ export default function FrontDeskPage({
   );
 }
 
-async function ReservationList({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
+async function ReservationList({ searchParams }: { searchParams: Promise<SP> }) {
   await connection();
-  const { filter: raw } = await searchParams;
+  const { filter: raw, q: rawQ, pay: rawPay } = await searchParams;
   const filter: Filter = (["arrivals", "departures", "departed"] as const).includes(raw as never)
     ? (raw as Filter)
     : "active";
+  const q = (rawQ ?? "").trim();
+  const pay = rawPay === "paid" || rawPay === "pending" ? rawPay : "any";
 
   const { start, end } = dayRange();
   let where: Prisma.ReservationWhereInput;
@@ -87,15 +88,48 @@ async function ReservationList({ searchParams }: { searchParams: Promise<{ filte
     orderBy = [{ status: "asc" }, { checkIn: "asc" }];
   }
 
-  const reservations = await prisma.reservation.findMany({
-    where,
-    include: {
-      guest: true,
-      room: { include: { roomType: true } },
-      invoice: { include: { items: true, payments: true } },
-    },
-    orderBy,
+  // Search spans guest name, phone and the booking reference, within the tab.
+  if (q) {
+    where.OR = [
+      { guest: { name: { contains: q } } },
+      { guest: { phone: { contains: q } } },
+      { reference: { contains: q } },
+    ];
+  }
+
+  // Live counts per tab (unaffected by search / payment filter).
+  const [cActive, cArrivals, cDepartures, cDeparted, rows] = await Promise.all([
+    prisma.reservation.count({ where: { status: { in: ["booked", "checked_in"] } } }),
+    prisma.reservation.count({ where: { status: "booked", checkIn: { gte: start, lt: end } } }),
+    prisma.reservation.count({ where: { status: "checked_in", checkOut: { gte: start, lt: end } } }),
+    prisma.reservation.count({ where: { status: "checked_out" } }),
+    prisma.reservation.findMany({
+      where,
+      include: {
+        guest: true,
+        room: { include: { roomType: true } },
+        invoice: { include: { items: true, payments: true } },
+      },
+      orderBy,
+    }),
+  ]);
+
+  const counts: Record<Filter, number> = {
+    active: cActive,
+    arrivals: cArrivals,
+    departures: cDepartures,
+    departed: cDeparted,
+  };
+
+  // Payment filter is derived from the live balance, so it is applied here.
+  const reservations = rows.filter((r) => {
+    if (pay === "any") return true;
+    const t = r.invoice ? invoiceTotals(r.invoice.items, r.invoice.payments) : null;
+    const st = t ? paymentState(t.charges, t.paid) : "none";
+    return pay === "paid" ? st === "paid" : st === "due" || st === "part";
   });
+
+  const filtering = q !== "" || pay !== "any";
 
   return (
     <div className="space-y-4">
@@ -108,25 +142,46 @@ async function ReservationList({ searchParams }: { searchParams: Promise<{ filte
               key={t.key}
               href={href}
               className={cn(
-                "shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
                 active
                   ? "bg-brand-600 text-white"
                   : "border border-border bg-surface text-muted-foreground hover:text-foreground",
               )}
             >
               {t.label}
+              <span
+                className={cn(
+                  "rounded-full px-1.5 text-xs tabular-nums",
+                  active ? "bg-white/25" : "bg-muted text-muted-foreground",
+                )}
+              >
+                {counts[t.key]}
+              </span>
             </Link>
           );
         })}
       </nav>
 
+      <FilterBar filter={filter} q={q} pay={pay} />
+
       {reservations.length === 0 ? (
         <Card className="flex flex-col items-center gap-3 py-14 text-center">
-          <p className="text-sm text-muted-foreground">{EMPTY[filter]}</p>
-          {filter === "active" && (
-            <Link href="/front-desk/new">
-              <Button>Create the first booking</Button>
+          <p className="text-sm text-muted-foreground">
+            {filtering ? "No reservations match your search." : EMPTY[filter]}
+          </p>
+          {filtering ? (
+            <Link
+              href={filter === "active" ? "/front-desk" : `/front-desk?filter=${filter}`}
+              className="text-sm font-medium text-brand-700 hover:underline"
+            >
+              Clear filters
             </Link>
+          ) : (
+            filter === "active" && (
+              <Link href="/front-desk/new">
+                <Button>Create the first booking</Button>
+              </Link>
+            )
           )}
         </Card>
       ) : (

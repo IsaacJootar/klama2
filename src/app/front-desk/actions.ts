@@ -3,10 +3,22 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { nightsBetween } from "@/lib/reservation";
+import { nightsBetween, makeReference } from "@/lib/reservation";
 import { naira } from "@/lib/utils";
 
 export type ActionState = { ok: boolean; message: string } | null;
+
+// Generate a reference not already used. Collisions are vanishingly unlikely,
+// but the column is unique, so we check and retry before falling back to a
+// longer code.
+async function uniqueReference(): Promise<string> {
+  for (let i = 0; i < 8; i++) {
+    const ref = makeReference();
+    const clash = await prisma.reservation.findUnique({ where: { reference: ref } });
+    if (!clash) return ref;
+  }
+  return makeReference(8);
+}
 
 const bookingSchema = z.object({
   guestName: z.string().trim().min(1, "Guest name is required."),
@@ -61,10 +73,13 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
     data: { name: guestName, phone: guestPhone || null },
   });
 
+  const reference = await uniqueReference();
+
   await prisma.reservation.create({
     data: {
       guestId: guest.id,
       roomId: room.id,
+      reference,
       checkIn: ci,
       checkOut: co,
       status: "booked",
@@ -87,7 +102,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
 
   revalidatePath("/");
   revalidatePath("/front-desk");
-  return { ok: true, message: `Booking created for ${guestName}.` };
+  return { ok: true, message: `Booking ${reference} created for ${guestName}.` };
 }
 
 const idSchema = z.object({ reservationId: z.string().trim().min(1) });

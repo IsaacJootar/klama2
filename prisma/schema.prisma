@@ -54,6 +54,7 @@ model Room {
 
 model Reservation {
   id        String   @id @default(cuid())
+  reference String?  @unique // short, human-quotable confirmation code e.g. VIS-7K3QD9
   guestId   String
   guest     Guest    @relation(fields: [guestId], references: [id])
   roomId    String?

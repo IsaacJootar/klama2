@@ -19,3 +19,21 @@ export function nightsBetween(checkIn: Date, checkOut: Date): number {
 export function fmtDate(d: Date): string {
   return d.toLocaleDateString("en-NG", { day: "numeric", month: "short" });
 }
+
+// Short, human-quotable booking reference. Unambiguous alphabet (no 0/O/1/I)
+// so it reads cleanly over the phone.
+const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function makeReference(len = 6): string {
+  let out = "";
+  for (let i = 0; i < len; i++) {
+    out += REF_ALPHABET[Math.floor(Math.random() * REF_ALPHABET.length)];
+  }
+  return out;
+}
+
+// Display a reservation's reference, falling back to a code derived from its
+// id for older rows that predate the reference field.
+export function displayRef(reservation: { reference: string | null; id: string }): string {
+  return reservation.reference ?? reservation.id.slice(-6).toUpperCase();
+}

@@ -1,10 +1,127 @@
-import { Placeholder } from "@/components/placeholder";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { prisma } from "@/lib/db";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { naira } from "@/lib/utils";
+import { ROOM_STATUS_ORDER, roomStatusMeta } from "@/lib/room";
 
 export default function RoomsPage() {
   return (
-    <Placeholder
-      title="Rooms"
-      blurb="The room board — status, housekeeping and room types."
-    />
+    <div className="space-y-5">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight">Rooms</h1>
+      </header>
+      <Suspense fallback={<BoardSkeleton />}>
+        <RoomBoard />
+      </Suspense>
+    </div>
+  );
+}
+
+async function RoomBoard() {
+  await connection();
+
+  const rooms = await prisma.room.findMany({
+    include: {
+      roomType: true,
+      reservations: {
+        where: { status: "checked_in" },
+        include: { guest: true },
+        take: 1,
+      },
+    },
+    orderBy: [{ number: "asc" }],
+  });
+
+  if (rooms.length === 0) {
+    return (
+      <Card className="py-14 text-center text-sm text-muted-foreground">
+        No rooms yet.
+      </Card>
+    );
+  }
+
+  // Summary counts by status.
+  const counts = new Map<string, number>();
+  for (const r of rooms) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
+
+  // Group by room type, preserving rate/capacity.
+  const groups = new Map<
+    string,
+    { name: string; rate: number; capacity: number; rooms: typeof rooms }
+  >();
+  for (const r of rooms) {
+    const g = groups.get(r.roomTypeId);
+    if (g) g.rooms.push(r);
+    else
+      groups.set(r.roomTypeId, {
+        name: r.roomType.name,
+        rate: r.roomType.baseRate,
+        capacity: r.roomType.capacity,
+        rooms: [r],
+      });
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Status summary */}
+      <div className="flex flex-wrap gap-2">
+        {ROOM_STATUS_ORDER.filter((s) => counts.get(s)).map((s) => {
+          const meta = roomStatusMeta(s);
+          return (
+            <span
+              key={s}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium"
+            >
+              <Badge tone={meta.tone}>{counts.get(s)}</Badge>
+              <span className="text-muted-foreground">{meta.label}</span>
+            </span>
+          );
+        })}
+      </div>
+
+      {/* Room groups */}
+      {[...groups.values()].map((g) => (
+        <section key={g.name} className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-sm font-semibold">{g.name}</h2>
+            <span className="text-xs text-muted-foreground">
+              {naira(g.rate)}/night · sleeps {g.capacity}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {g.rooms.map((r) => {
+              const meta = roomStatusMeta(r.status);
+              const occupant = r.reservations[0]?.guest.name;
+              return (
+                <Card key={r.id} className="flex flex-col gap-2">
+                  <div className="flex items-start justify-between">
+                    <span className="text-lg font-bold tracking-tight">{r.number}</span>
+                    <Badge tone={meta.tone}>{meta.label}</Badge>
+                  </div>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {occupant ?? " "}
+                  </p>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function BoardSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="h-7 w-64 animate-pulse rounded bg-muted" />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="h-20 animate-pulse rounded-xl bg-muted" />
+        ))}
+      </div>
+    </div>
   );
 }

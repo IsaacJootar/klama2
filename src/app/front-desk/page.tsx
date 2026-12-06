@@ -3,11 +3,18 @@ import { connection } from "next/server";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { cn } from "@/lib/utils";
+import { cn, naira } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { STATUS_META, fmtDate, type ReservationStatus } from "@/lib/reservation";
+import {
+  STATUS_META,
+  fmtDate,
+  nightsBetween,
+  displayRef,
+  type ReservationStatus,
+} from "@/lib/reservation";
+import { invoiceTotals, paymentState, PAYMENT_STATE } from "@/lib/invoice";
 import { RowActions } from "./row-actions";
 
 type Filter = "active" | "arrivals" | "departures" | "departed";
@@ -82,7 +89,11 @@ async function ReservationList({ searchParams }: { searchParams: Promise<{ filte
 
   const reservations = await prisma.reservation.findMany({
     where,
-    include: { guest: true, room: true },
+    include: {
+      guest: true,
+      room: { include: { roomType: true } },
+      invoice: { include: { items: true, payments: true } },
+    },
     orderBy,
   });
 
@@ -122,18 +133,53 @@ async function ReservationList({ searchParams }: { searchParams: Promise<{ filte
         <ul className="space-y-3">
           {reservations.map((r) => {
             const meta = STATUS_META[r.status as ReservationStatus] ?? STATUS_META.booked;
+            const totals = r.invoice ? invoiceTotals(r.invoice.items, r.invoice.payments) : null;
+            const pay = totals ? PAYMENT_STATE[paymentState(totals.charges, totals.paid)] : null;
+            const nights = nightsBetween(r.checkIn, r.checkOut);
             return (
               <li key={r.id}>
-                <Card className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{r.guest.name}</p>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                      Room {r.room?.number ?? "—"} · {fmtDate(r.checkIn)} – {fmtDate(r.checkOut)}
+                <Card className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{r.guest.name}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        #{displayRef(r)}
+                        {r.guest.phone ? ` · ${r.guest.phone}` : ""}
+                      </p>
+                    </div>
+                    <Badge tone={meta.tone}>{meta.label}</Badge>
+                  </div>
+
+                  <div className="text-sm text-muted-foreground">
+                    <p>
+                      Room {r.room?.number ?? "—"}
+                      {r.room?.roomType ? ` · ${r.room.roomType.name}` : ""}
+                    </p>
+                    <p className="mt-0.5">
+                      {fmtDate(r.checkIn)} → {fmtDate(r.checkOut)} · {nights}n
                     </p>
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-2">
-                    <Badge tone={meta.tone}>{meta.label}</Badge>
-                    <RowActions reservationId={r.id} status={r.status} />
+
+                  <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {pay && <Badge tone={pay.tone}>{pay.label}</Badge>}
+                      {totals && totals.charges > 0 && (
+                        <span className="truncate text-sm font-semibold tabular-nums">
+                          {naira(totals.charges)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {r.invoice && (
+                        <Link
+                          href={`/billing/${r.invoice.id}`}
+                          className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
+                        >
+                          View
+                        </Link>
+                      )}
+                      <RowActions reservationId={r.id} status={r.status} />
+                    </div>
                   </div>
                 </Card>
               </li>

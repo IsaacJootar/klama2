@@ -1,0 +1,121 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+
+type Item = { href: string; label: string; icon: (p: { className?: string }) => React.ReactNode };
+
+const NAV: Item[] = [
+  { href: "/", label: "Today", icon: IconHome },
+  { href: "/front-desk", label: "Front desk", icon: IconDesk },
+  { href: "/rooms", label: "Rooms", icon: IconBed },
+  { href: "/restaurant", label: "Restaurant", icon: IconFork },
+  { href: "/billing", label: "Billing", icon: IconReceipt },
+];
+
+function isActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  return (
+    <div className="min-h-dvh md:pl-60">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border bg-surface md:flex">
+        <div className="flex h-14 items-center gap-2 px-5 text-brand-700">
+          <IconHome className="h-5 w-5" />
+          <span className="text-base font-bold tracking-tight">Hotel</span>
+        </div>
+        <nav className="flex-1 space-y-1 px-3 py-2">
+          {NAV.map((item) => {
+            const active = isActive(pathname, item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-brand-50 text-brand-700"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <item.icon className="h-5 w-5" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* Mobile top bar */}
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-surface/90 px-4 backdrop-blur md:hidden">
+        <IconHome className="h-5 w-5 text-brand-700" />
+        <span className="text-base font-bold tracking-tight">Hotel</span>
+      </header>
+
+      {/* Content */}
+      <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-5 md:px-8 md:pb-10">{children}</main>
+
+      {/* Mobile bottom tab bar */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 backdrop-blur md:hidden">
+        {NAV.map((item) => {
+          const active = isActive(pathname, item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                "flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium",
+                active ? "text-brand-700" : "text-muted-foreground",
+              )}
+            >
+              <item.icon className="h-5 w-5" />
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+/* --- icons (inline, no dependency) --- */
+function IconHome({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" />
+    </svg>
+  );
+}
+function IconDesk({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 21V8l9-5 9 5v13" /><path d="M3 13h18" /><path d="M9 21v-5h6v5" />
+    </svg>
+  );
+}
+function IconBed({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 7v13" /><path d="M3 14h18v6" /><path d="M21 14v-2a3 3 0 0 0-3-3H9v5" /><circle cx="6.5" cy="11.5" r="1.5" />
+    </svg>
+  );
+}
+function IconFork({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 3v7a2 2 0 0 0 4 0V3" /><path d="M8 10v11" /><path d="M16 3c-1.7 0-3 2-3 5s1.3 4 3 4 3-1 3-4-1.3-5-3-5Z" /><path d="M16 12v9" />
+    </svg>
+  );
+}
+function IconReceipt({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 3v18l2-1.3 2 1.3 2-1.3 2 1.3 2-1.3 2 1.3V3l-2 1.3L14 3l-2 1.3L10 3 8 4.3 6 3Z" /><path d="M9 8h6" /><path d="M9 12h6" />
+    </svg>
+  );
+}

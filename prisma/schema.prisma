@@ -1,0 +1,153 @@
+// Hotel Management System — Phase 1 schema
+// Dev database is SQLite (zero setup, file-based). For production, switch the
+// datasource provider to postgresql (per the design doc) and run a migration.
+// Statuses are stored as strings (with the allowed values noted) so the schema
+// stays portable across SQLite / Postgres / MySQL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String         @id @default(cuid())
+  name      String
+  email     String         @unique
+  role      String         @default("receptionist") // receptionist | housekeeping | kitchen | manager
+  password  String
+  createdAt DateTime       @default(now())
+  shifts    CashierShift[]
+  payments  Payment[]
+}
+
+model Guest {
+  id           String        @id @default(cuid())
+  name         String
+  phone        String?
+  email        String?
+  idDocument   String?
+  createdAt    DateTime      @default(now())
+  reservations Reservation[]
+  invoices     Invoice[]
+}
+
+model RoomType {
+  id       String @id @default(cuid())
+  name     String
+  baseRate Float
+  capacity Int    @default(2)
+  rooms    Room[]
+}
+
+model Room {
+  id           String        @id @default(cuid())
+  number       String        @unique
+  roomTypeId   String
+  roomType     RoomType      @relation(fields: [roomTypeId], references: [id])
+  status       String        @default("ready") // ready | dirty | cleaning | inspection | occupied | out_of_service
+  reservations Reservation[]
+}
+
+model Reservation {
+  id        String   @id @default(cuid())
+  guestId   String
+  guest     Guest    @relation(fields: [guestId], references: [id])
+  roomId    String?
+  room      Room?    @relation(fields: [roomId], references: [id])
+  checkIn   DateTime
+  checkOut  DateTime
+  status    String   @default("booked") // booked | checked_in | checked_out | cancelled
+  channel   String   @default("front_desk") // front_desk | online | phone
+  createdAt DateTime @default(now())
+  invoice   Invoice?
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  reservationId String?       @unique
+  reservation   Reservation?  @relation(fields: [reservationId], references: [id])
+  guestId       String
+  guest         Guest         @relation(fields: [guestId], references: [id])
+  status        String        @default("open") // open | settled | void
+  createdAt     DateTime      @default(now())
+  items         InvoiceItem[]
+  payments      Payment[]
+  orders        Order[]
+}
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+  source      String   // room | restaurant | service | other
+  description String
+  amount      Float
+  tax         Float    @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  invoiceId String
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id])
+  amount    Float
+  method    String   // cash | card | transfer | paystack | flutterwave
+  reference String?
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  paidAt    DateTime @default(now())
+}
+
+model MenuItem {
+  id          String      @id @default(cuid())
+  name        String
+  category    String      // food | drinks | bar
+  price       Float
+  isAvailable Boolean     @default(true)
+  orderItems  OrderItem[]
+}
+
+model Order {
+  id        String      @id @default(cuid())
+  invoiceId String?
+  invoice   Invoice?    @relation(fields: [invoiceId], references: [id])
+  tableNo   String?
+  status    String      @default("open") // open | sent | served | paid | cancelled
+  total     Float       @default(0)
+  createdAt DateTime    @default(now())
+  items     OrderItem[]
+}
+
+model OrderItem {
+  id         String   @id @default(cuid())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id])
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+  qty        Int      @default(1)
+  price      Float
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  category    String
+  description String?
+  amount      Float
+  vendor      String?
+  spentAt     DateTime @default(now())
+}
+
+model CashierShift {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  openedAt     DateTime  @default(now())
+  closedAt     DateTime?
+  openingFloat Float     @default(0)
+  countedCash  Float?
+  variance     Float?
+}

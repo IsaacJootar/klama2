@@ -78,3 +78,71 @@ export async function addCharge(_prev: BillingState, formData: FormData): Promis
   revalidatePath("/");
   return { ok: true, message: `${naira(amount)} charge added.` };
 }
+
+// ── Cashier shift ──
+
+async function expectedDrawer(openedAt: Date, openingFloat: number) {
+  const cashPayments = await prisma.payment.findMany({
+    where: { method: "cash", paidAt: { gte: openedAt } },
+    select: { amount: true },
+  });
+  return openingFloat + cashPayments.reduce((s, p) => s + p.amount, 0);
+}
+
+const openShiftSchema = z.object({
+  openingFloat: z.coerce.number().min(0, "Opening float can't be negative."),
+});
+
+export async function openShift(_prev: BillingState, formData: FormData): Promise<BillingState> {
+  const parsed = openShiftSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Please check the form." };
+  }
+
+  const existing = await prisma.cashierShift.findFirst({ where: { closedAt: null } });
+  if (existing) return { ok: false, message: "A shift is already open." };
+
+  const userId = await getActingUserId();
+  if (!userId) return { ok: false, message: "No staff user on record." };
+
+  await prisma.cashierShift.create({ data: { userId, openingFloat: parsed.data.openingFloat } });
+  revalidatePath("/billing");
+  revalidatePath("/");
+  return { ok: true, message: "Shift opened." };
+}
+
+const closeShiftSchema = z.object({
+  countedCash: z.coerce.number().min(0, "Counted cash can't be negative."),
+});
+
+export async function closeShift(_prev: BillingState, formData: FormData): Promise<BillingState> {
+  const parsed = closeShiftSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Please check the form." };
+  }
+
+  const shift = await prisma.cashierShift.findFirst({
+    where: { closedAt: null },
+    orderBy: { openedAt: "desc" },
+  });
+  if (!shift) return { ok: false, message: "No open shift to close." };
+
+  const expected = await expectedDrawer(shift.openedAt, shift.openingFloat);
+  const variance = parsed.data.countedCash - expected;
+
+  await prisma.cashierShift.update({
+    where: { id: shift.id },
+    data: { closedAt: new Date(), countedCash: parsed.data.countedCash, variance },
+  });
+
+  revalidatePath("/billing");
+  revalidatePath("/");
+
+  const message =
+    variance === 0
+      ? "Shift closed — drawer balances exactly."
+      : variance > 0
+        ? `Shift closed — ${naira(variance)} over.`
+        : `Shift closed — ${naira(Math.abs(variance))} short.`;
+  return { ok: true, message };
+}

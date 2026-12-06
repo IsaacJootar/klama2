@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { invoiceStatusMeta, invoiceTotals } from "@/lib/invoice";
+import { ShiftCard, type ShiftInfo } from "./shift-card";
 
 type Filter = "open" | "settled" | "all";
 
@@ -54,7 +55,7 @@ async function InvoiceList({ searchParams }: { searchParams: Promise<{ filter?: 
 
   const { start, end } = dayRange();
 
-  const [invoices, openInvoices, paymentsToday] = await Promise.all([
+  const [invoices, openInvoices, paymentsToday, currentShift] = await Promise.all([
     prisma.invoice.findMany({
       where,
       include: { guest: true, items: true, payments: true, reservation: { include: { room: true } } },
@@ -62,7 +63,27 @@ async function InvoiceList({ searchParams }: { searchParams: Promise<{ filter?: 
     }),
     prisma.invoice.findMany({ where: { status: "open" }, include: { items: true, payments: true } }),
     prisma.payment.findMany({ where: { paidAt: { gte: start, lt: end } }, select: { amount: true } }),
+    prisma.cashierShift.findFirst({
+      where: { closedAt: null },
+      orderBy: { openedAt: "desc" },
+      include: { user: true },
+    }),
   ]);
+
+  let shiftInfo: ShiftInfo = { open: false };
+  if (currentShift) {
+    const cashSinceOpen = await prisma.payment.findMany({
+      where: { method: "cash", paidAt: { gte: currentShift.openedAt } },
+      select: { amount: true },
+    });
+    shiftInfo = {
+      open: true,
+      openedAt: currentShift.openedAt.toISOString(),
+      openingFloat: currentShift.openingFloat,
+      expectedCash: currentShift.openingFloat + cashSinceOpen.reduce((s, p) => s + p.amount, 0),
+      cashierName: currentShift.user.name,
+    };
+  }
 
   const outstanding = openInvoices.reduce((sum, inv) => {
     const { balance } = invoiceTotals(inv.items, inv.payments);
@@ -72,6 +93,8 @@ async function InvoiceList({ searchParams }: { searchParams: Promise<{ filter?: 
 
   return (
     <div className="space-y-5">
+      <ShiftCard shift={shiftInfo} />
+
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <StatCard
           tone={outstanding > 0 ? "red" : "slate"}

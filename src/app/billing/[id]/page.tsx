@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { invoiceStatusMeta, invoiceTotals } from "@/lib/invoice";
 import { RecordPaymentForm } from "./record-payment-form";
+import { AddChargeForm } from "./add-charge-form";
 
 const METHOD_LABEL: Record<string, string> = {
   cash: "Cash",
@@ -94,6 +95,9 @@ async function InvoiceDetail({ params }: { params: Promise<{ id: string }> }) {
           <span className="tabular-nums">{naira(charges)}</span>
         </div>
       </Card>
+
+      <AddChargeForm invoiceId={invoice.id} />
+
 
       <Card>
         <h2 className="mb-3 font-semibold">Payments</h2>

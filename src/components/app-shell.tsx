@@ -58,7 +58,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Content */}
-      <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-5 md:px-8 md:pb-10">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-5 md:px-8 md:pb-10">{children}</main>
 
       {/* Mobile bottom tab bar */}
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 backdrop-blur md:hidden">

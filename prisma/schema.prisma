@@ -29,6 +29,7 @@ model Guest {
   name         String
   phone        String?
   email        String?
+  idType       String?       // national_id | drivers_licence | passport | voter_card | other
   idDocument   String?
   createdAt    DateTime      @default(now())
   reservations Reservation[]
@@ -36,10 +37,11 @@ model Guest {
 }
 
 model RoomType {
-  id       String @id @default(cuid())
+  id       String  @id @default(cuid())
   name     String
-  baseRate Float
-  capacity Int    @default(2)
+  baseRate Float   // domestic rate (₦)
+  intlRate Float?  // international rate (₦); falls back to baseRate when unset
+  capacity Int     @default(2)
   rooms    Room[]
 }
 
@@ -62,7 +64,9 @@ model Reservation {
   checkIn   DateTime
   checkOut  DateTime
   status    String   @default("booked") // booked | checked_in | checked_out | cancelled
-  channel   String   @default("front_desk") // front_desk | online | phone
+  channel   String   @default("front_desk") // front_desk | phone | whatsapp | walk_in | online
+  market    String   @default("domestic") // domestic | international (decides which room rate applies)
+  notes     String?  // special requests (late arrival, airport pickup, allergies, ...)
   createdAt DateTime @default(now())
   invoice   Invoice?
 }

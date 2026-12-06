@@ -11,6 +11,37 @@ export const STATUS_META: Record<
   cancelled: { label: "Cancelled", tone: "red" },
 };
 
+export type BookingMarket = "domestic" | "international";
+
+// Which rate applies for a market. International falls back to the domestic
+// (base) rate when no separate international rate is set on the room type.
+export function rateFor(
+  rt: { baseRate: number; intlRate: number | null },
+  market: BookingMarket,
+): number {
+  return market === "international" && rt.intlRate != null ? rt.intlRate : rt.baseRate;
+}
+
+// "Booked via" channel options and labels.
+export const CHANNELS = ["front_desk", "phone", "whatsapp", "walk_in", "online"] as const;
+export const CHANNEL_LABEL: Record<string, string> = {
+  front_desk: "Front desk",
+  phone: "Phone",
+  whatsapp: "WhatsApp",
+  walk_in: "Walk-in",
+  online: "Online",
+};
+
+// Guest ID document types.
+export const ID_TYPES = ["national_id", "drivers_licence", "passport", "voter_card", "other"] as const;
+export const ID_TYPE_LABEL: Record<string, string> = {
+  national_id: "National ID",
+  drivers_licence: "Driver's licence",
+  passport: "International passport",
+  voter_card: "Voter card",
+  other: "Other",
+};
+
 export function nightsBetween(checkIn: Date, checkOut: Date): number {
   const ms = checkOut.getTime() - checkIn.getTime();
   return Math.max(1, Math.round(ms / 86_400_000));

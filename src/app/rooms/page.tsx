@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { naira } from "@/lib/utils";
 import { ROOM_STATUS_ORDER, roomStatusMeta } from "@/lib/room";
+import { RoomActions } from "./room-actions";
 
 export default function RoomsPage() {
   return (
@@ -103,6 +104,7 @@ async function RoomBoard() {
                   <p className="truncate text-xs text-muted-foreground">
                     {occupant ?? " "}
                   </p>
+                  <RoomActions roomId={r.id} status={r.status} />
                 </Card>
               );
             })}

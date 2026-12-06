@@ -151,3 +151,10 @@ model CashierShift {
   countedCash  Float?
   variance     Float?
 }
+
+// Generic key/value store for app configuration (e.g. which online
+// payment gateways are toggled on). Secrets (API keys) live in env, not here.
+model Setting {
+  key   String @id
+  value String
+}

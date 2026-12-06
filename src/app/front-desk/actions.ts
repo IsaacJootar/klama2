@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { nightsBetween } from "@/lib/reservation";
+import { naira } from "@/lib/utils";
 
 export type ActionState = { ok: boolean; message: string } | null;
 
@@ -99,4 +100,43 @@ export async function checkInReservation(_prev: ActionState, formData: FormData)
   revalidatePath("/front-desk");
   revalidatePath("/rooms");
   return { ok: true, message: `${res.guest.name} checked in.` };
+}
+
+export async function checkOutReservation(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = idSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { ok: false, message: "Missing reservation." };
+
+  const res = await prisma.reservation.findUnique({
+    where: { id: parsed.data.reservationId },
+    include: { guest: true, invoice: { include: { items: true, payments: true } } },
+  });
+  if (!res) return { ok: false, message: "Reservation not found." };
+  if (res.status !== "checked_in") return { ok: false, message: "Only in-house guests can check out." };
+
+  const charges = res.invoice?.items.reduce((s, i) => s + i.amount + i.tax, 0) ?? 0;
+  const paid = res.invoice?.payments.reduce((s, p) => s + p.amount, 0) ?? 0;
+  const balance = Math.max(0, charges - paid);
+
+  await prisma.$transaction([
+    prisma.reservation.update({ where: { id: res.id }, data: { status: "checked_out" } }),
+    ...(res.roomId
+      ? [prisma.room.update({ where: { id: res.roomId }, data: { status: "dirty" } })]
+      : []),
+    ...(res.invoice && balance <= 0
+      ? [prisma.invoice.update({ where: { id: res.invoice.id }, data: { status: "settled" } })]
+      : []),
+  ]);
+
+  revalidatePath("/");
+  revalidatePath("/front-desk");
+  revalidatePath("/rooms");
+  revalidatePath("/billing");
+
+  return {
+    ok: true,
+    message:
+      balance > 0
+        ? `${res.guest.name} checked out — ${naira(balance)} still outstanding.`
+        : `${res.guest.name} checked out.`,
+  };
 }

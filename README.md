@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hotel management
 
-## Getting Started
+A mobile-first hotel management platform: front desk, rooms, restaurant and billing.
 
-First, run the development server:
+## Stack
+
+- **Next.js (App Router)** + **TypeScript**
+- **Tailwind CSS v4** with a small in-house UI kit (`src/components/ui`)
+- **Prisma** — SQLite in development; switch the datasource to PostgreSQL for production
+- **Sonner** toasts, React 19 `useFormStatus` loaders on every submit
+
+## Getting started
 
 ```bash
+npm install
+cp .env.example .env        # then edit .env
+npx prisma db push          # create the dev database
+node prisma/seed.mjs        # optional: demo data
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Modules
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Today** — live dashboard (arrivals, departures, in-house, rooms, takings, outstanding)
+- **Front desk** — bookings, check-in / check-out, date-aware availability (no double-booking)
+- **Rooms** — board with housekeeping transitions; manage rooms and room types
+- **Restaurant** — predefined menu, orders charged to a guest's folio
+- **Billing** — guest invoices, payments, ad-hoc charges, cashier shift
+- **Payments** — Paystack / Flutterwave online payments (see below)
 
-## Learn More
+## Online payments (Paystack / Flutterwave)
 
-To learn more about Next.js, take a look at the following resources:
+Card details are entered on the gateway's own hosted checkout — never in this app. The app
+only creates and verifies transactions server-to-server.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Add your **secret keys** to `.env` (use test keys in development):
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   ```
+   APP_URL="http://localhost:3000"
+   PAYSTACK_SECRET_KEY="sk_test_..."
+   FLUTTERWAVE_SECRET_KEY="FLWSECK_TEST-..."
+   ```
 
-## Deploy on Vercel
+2. In the app, go to **Billing → Payment settings** and toggle a gateway **on**.
+   A gateway appears on the guest invoice only when it is both toggled on **and** has a key.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+3. On an invoice with a balance, **Pay with Paystack / Flutterwave** sends the guest to the
+   gateway. After paying they return to `/api/payments/callback`, which verifies the
+   transaction and records the payment.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Going live:** the gateway must be able to reach `APP_URL` publicly, so a real end-to-end
+payment needs a deployed (or tunnelled, e.g. ngrok) URL — it cannot complete against plain
+`localhost`. Set `APP_URL` to the public URL and use live keys in production.

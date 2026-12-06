@@ -55,3 +55,16 @@ export async function createOrder(_prev: OrderState, formData: FormData): Promis
   revalidatePath("/");
   return { ok: true, message: `Order charged to ${invoice.guest.name} — ${naira(total)}.` };
 }
+
+export async function markOrderServed(_prev: OrderState, formData: FormData): Promise<OrderState> {
+  const id = String(formData.get("orderId") ?? "").trim();
+  if (!id) return { ok: false, message: "Missing order." };
+
+  const order = await prisma.order.findUnique({ where: { id } });
+  if (!order) return { ok: false, message: "Order not found." };
+  if (order.status === "served") return { ok: false, message: "Already served." };
+
+  await prisma.order.update({ where: { id }, data: { status: "served" } });
+  revalidatePath("/restaurant");
+  return { ok: true, message: "Order marked served." };
+}

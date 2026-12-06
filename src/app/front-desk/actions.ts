@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { nightsBetween, makeReference } from "@/lib/reservation";
+import { nightsBetween, makeReference, rateFor } from "@/lib/reservation";
 import { naira } from "@/lib/utils";
 
 export type ActionState = { ok: boolean; message: string } | null;
@@ -23,10 +23,18 @@ async function uniqueReference(): Promise<string> {
 const bookingSchema = z.object({
   guestName: z.string().trim().min(1, "Guest name is required."),
   guestPhone: z.string().trim().optional(),
+  guestEmail: z.string().trim().optional(),
+  idType: z.string().trim().optional(),
+  idNumber: z.string().trim().optional(),
   roomId: z.string().trim().min(1, "Please choose a room."),
   checkIn: z.string().trim().min(1, "Check-in date is required."),
   checkOut: z.string().trim().min(1, "Check-out date is required."),
-  channel: z.enum(["front_desk", "online", "phone"]).catch("front_desk"),
+  market: z.enum(["domestic", "international"]).catch("domestic"),
+  channel: z.enum(["front_desk", "phone", "whatsapp", "walk_in", "online"]).catch("front_desk"),
+  payment: z.enum(["Pending", "Paid"]).catch("Pending"),
+  discountKind: z.enum(["none", "percent", "fixed"]).catch("none"),
+  discountValue: z.coerce.number().min(0).catch(0),
+  notes: z.string().trim().optional(),
 });
 
 export async function createBooking(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -34,7 +42,22 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Please check the form." };
   }
-  const { guestName, guestPhone, roomId, checkIn, checkOut, channel } = parsed.data;
+  const {
+    guestName,
+    guestPhone,
+    guestEmail,
+    idType,
+    idNumber,
+    roomId,
+    checkIn,
+    checkOut,
+    market,
+    channel,
+    payment,
+    discountKind,
+    discountValue,
+    notes,
+  } = parsed.data;
 
   const ci = new Date(checkIn);
   const co = new Date(checkOut);
@@ -68,12 +91,41 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
   }
 
   const nights = nightsBetween(ci, co);
+  const rate = rateFor(room.roomType, market);
+  const roomCharge = rate * nights;
+  const discountAmount = Math.min(
+    roomCharge,
+    discountKind === "percent"
+      ? Math.round((roomCharge * discountValue) / 100)
+      : discountKind === "fixed"
+        ? Math.round(discountValue)
+        : 0,
+  );
+  const netTotal = Math.max(0, roomCharge - discountAmount);
+  const paidNow = payment === "Paid" && netTotal > 0;
 
   const guest = await prisma.guest.create({
-    data: { name: guestName, phone: guestPhone || null },
+    data: {
+      name: guestName,
+      phone: guestPhone || null,
+      email: guestEmail || null,
+      idType: idType || null,
+      idDocument: idNumber || null,
+    },
   });
 
   const reference = await uniqueReference();
+
+  const items: { source: string; description: string; amount: number }[] = [
+    {
+      source: "room",
+      description: `${room.roomType.name} room — ${nights} night${nights > 1 ? "s" : ""}`,
+      amount: roomCharge,
+    },
+  ];
+  if (discountAmount > 0) {
+    items.push({ source: "discount", description: "Staff discount", amount: -discountAmount });
+  }
 
   await prisma.reservation.create({
     data: {
@@ -84,17 +136,14 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
       checkOut: co,
       status: "booked",
       channel,
+      market,
+      notes: notes || null,
       invoice: {
         create: {
           guestId: guest.id,
-          status: "open",
-          items: {
-            create: {
-              source: "room",
-              description: `${room.roomType.name} room — ${nights} night${nights > 1 ? "s" : ""}`,
-              amount: room.roomType.baseRate * nights,
-            },
-          },
+          status: paidNow ? "settled" : "open",
+          items: { create: items },
+          ...(paidNow ? { payments: { create: { amount: netTotal, method: "cash" } } } : {}),
         },
       },
     },
@@ -102,6 +151,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
 
   revalidatePath("/");
   revalidatePath("/front-desk");
+  revalidatePath("/billing");
   return { ok: true, message: `Booking ${reference} created for ${guestName}.` };
 }
 

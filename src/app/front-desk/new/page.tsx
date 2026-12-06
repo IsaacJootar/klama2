@@ -23,29 +23,39 @@ async function BookingFormLoader({
 }) {
   await connection();
   const { room: preselectRoomId } = await searchParams;
-  const rooms = await prisma.room.findMany({
-    where: { status: { not: "out_of_service" } },
+
+  const roomTypes = await prisma.roomType.findMany({
     include: {
-      roomType: true,
-      reservations: {
-        where: { status: { in: ["booked", "checked_in"] } },
-        select: { checkIn: true, checkOut: true },
+      rooms: {
+        where: { status: { not: "out_of_service" } },
+        include: {
+          reservations: {
+            where: { status: { in: ["booked", "checked_in"] } },
+            select: { checkIn: true, checkOut: true },
+          },
+        },
+        orderBy: { number: "asc" },
       },
     },
-    orderBy: { number: "asc" },
+    orderBy: { baseRate: "asc" },
   });
 
   return (
     <NewBookingForm
       preselectRoomId={preselectRoomId}
-      rooms={rooms.map((r) => ({
-        id: r.id,
-        number: r.number,
-        type: r.roomType.name,
-        rate: r.roomType.baseRate,
-        busy: r.reservations.map((v) => ({
-          from: v.checkIn.toISOString(),
-          to: v.checkOut.toISOString(),
+      roomTypes={roomTypes.map((t) => ({
+        id: t.id,
+        name: t.name,
+        baseRate: t.baseRate,
+        intlRate: t.intlRate,
+        capacity: t.capacity,
+        rooms: t.rooms.map((r) => ({
+          id: r.id,
+          number: r.number,
+          busy: r.reservations.map((v) => ({
+            from: v.checkIn.toISOString(),
+            to: v.checkOut.toISOString(),
+          })),
         })),
       }))}
     />
@@ -54,15 +64,19 @@ async function BookingFormLoader({
 
 function FormSkeleton() {
   return (
-    <div className="mx-auto max-w-lg space-y-6">
-      <div className="h-8 w-40 animate-pulse rounded bg-muted" />
-      <Card>
+    <div className="space-y-6">
+      <div className="h-8 w-48 animate-pulse rounded bg-muted" />
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-4">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-11 animate-pulse rounded-lg bg-muted" />
-          ))}
+          <div className="h-48 animate-pulse rounded-xl bg-muted" />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-40 animate-pulse rounded-xl bg-muted" />
+            ))}
+          </div>
         </div>
-      </Card>
+        <div className="h-96 animate-pulse rounded-xl bg-muted" />
+      </div>
     </div>
   );
 }

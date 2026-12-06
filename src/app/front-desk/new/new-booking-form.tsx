@@ -8,7 +8,7 @@ import { createBooking, type ActionState } from "../actions";
 import { Card } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { naira } from "@/lib/utils";
+import { cn, naira } from "@/lib/utils";
 
 type Busy = { from: string; to: string };
 type RoomOption = { id: string; number: string; type: string; rate: number; busy: Busy[] };
@@ -17,18 +17,26 @@ function iso(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
+const QUICK_NIGHTS = [1, 2, 3, 5, 7];
+
 function overlaps(aFrom: number, aTo: number, bFrom: number, bTo: number) {
   return aFrom < bTo && bFrom < aTo;
 }
 
-export function NewBookingForm({ rooms }: { rooms: RoomOption[] }) {
+export function NewBookingForm({
+  rooms,
+  preselectRoomId,
+}: {
+  rooms: RoomOption[];
+  preselectRoomId?: string;
+}) {
   const router = useRouter();
   const [state, formAction] = useActionState<ActionState, FormData>(createBooking, null);
 
   const today = useMemo(() => new Date(), []);
   const tomorrow = useMemo(() => new Date(Date.now() + 86_400_000), []);
 
-  const [roomId, setRoomId] = useState("");
+  const [roomId, setRoomId] = useState(preselectRoomId ?? "");
   const [checkIn, setCheckIn] = useState(iso(today));
   const [checkOut, setCheckOut] = useState(iso(tomorrow));
 
@@ -36,6 +44,16 @@ export function NewBookingForm({ rooms }: { rooms: RoomOption[] }) {
     const ms = new Date(checkOut).getTime() - new Date(checkIn).getTime();
     return Math.max(0, Math.round(ms / 86_400_000));
   }, [checkIn, checkOut]);
+
+  // Quick-pick a stay length: set check-out N nights after check-in. Parses the
+  // date parts locally to avoid timezone drift.
+  function setStay(n: number) {
+    const [y, m, d] = checkIn.split("-").map(Number);
+    const out = new Date(y, m - 1, d + n);
+    const mm = String(out.getMonth() + 1).padStart(2, "0");
+    const dd = String(out.getDate()).padStart(2, "0");
+    setCheckOut(`${out.getFullYear()}-${mm}-${dd}`);
+  }
 
   // Only rooms whose existing bookings don't overlap the chosen dates.
   const availableRooms = useMemo(() => {
@@ -108,6 +126,27 @@ export function NewBookingForm({ rooms }: { rooms: RoomOption[] }) {
             <Field label="Check-out" htmlFor="checkOut">
               <Input id="checkOut" name="checkOut" type="date" required value={checkOut} min={checkIn} onChange={(e) => setCheckOut(e.target.value)} />
             </Field>
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-sm font-medium text-foreground">Quick stay</p>
+            <div className="flex flex-wrap gap-2">
+              {QUICK_NIGHTS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setStay(n)}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-sm transition-colors",
+                    nights === n
+                      ? "border-brand-600 bg-brand-50 font-medium text-brand-700"
+                      : "border-border text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {n} night{n > 1 ? "s" : ""}
+                </button>
+              ))}
+            </div>
           </div>
 
           <Field label="Booking source" htmlFor="channel">

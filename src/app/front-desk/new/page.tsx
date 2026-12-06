@@ -4,16 +4,25 @@ import { prisma } from "@/lib/db";
 import { Card } from "@/components/ui/card";
 import { NewBookingForm } from "./new-booking-form";
 
-export default function NewBookingPage() {
+export default function NewBookingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ room?: string }>;
+}) {
   return (
     <Suspense fallback={<FormSkeleton />}>
-      <BookingFormLoader />
+      <BookingFormLoader searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function BookingFormLoader() {
+async function BookingFormLoader({
+  searchParams,
+}: {
+  searchParams: Promise<{ room?: string }>;
+}) {
   await connection();
+  const { room: preselectRoomId } = await searchParams;
   const rooms = await prisma.room.findMany({
     where: { status: { not: "out_of_service" } },
     include: {
@@ -28,6 +37,7 @@ async function BookingFormLoader() {
 
   return (
     <NewBookingForm
+      preselectRoomId={preselectRoomId}
       rooms={rooms.map((r) => ({
         id: r.id,
         number: r.number,

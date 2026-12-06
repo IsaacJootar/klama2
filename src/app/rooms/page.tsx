@@ -110,6 +110,14 @@ async function RoomBoard() {
                     {occupant ?? " "}
                   </p>
                   <RoomActions roomId={r.id} status={r.status} />
+                  {r.status !== "occupied" && r.status !== "out_of_service" && (
+                    <Link
+                      href={`/front-desk/new?room=${r.id}`}
+                      className="rounded-lg border border-brand-600 px-2 py-1 text-center text-xs font-medium text-brand-700 hover:bg-brand-50"
+                    >
+                      Book
+                    </Link>
+                  )}
                 </Card>
               );
             })}

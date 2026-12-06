@@ -8,8 +8,11 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { invoiceStatusMeta, invoiceTotals } from "@/lib/invoice";
+import { getUsableProviders } from "@/lib/settings";
 import { RecordPaymentForm } from "./record-payment-form";
 import { AddChargeForm } from "./add-charge-form";
+import { PayOnline } from "./pay-online";
+import { PayResultToast } from "./pay-result-toast";
 
 const METHOD_LABEL: Record<string, string> = {
   cash: "Cash",
@@ -19,17 +22,31 @@ const METHOD_LABEL: Record<string, string> = {
   flutterwave: "Flutterwave",
 };
 
-export default function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default function InvoiceDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ pay?: string }>;
+}) {
   return (
     <Suspense fallback={<DetailSkeleton />}>
-      <InvoiceDetail params={params} />
+      <InvoiceDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function InvoiceDetail({ params }: { params: Promise<{ id: string }> }) {
+async function InvoiceDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ pay?: string }>;
+}) {
   await connection();
   const { id } = await params;
+  const { pay } = await searchParams;
+  const usableProviders = await getUsableProviders();
 
   const invoice = await prisma.invoice.findUnique({
     where: { id },
@@ -47,6 +64,7 @@ async function InvoiceDetail({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="mx-auto max-w-lg space-y-5">
+      <PayResultToast status={pay} />
       <header className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <Link href="/billing" className="text-sm font-medium text-muted-foreground hover:text-foreground">
@@ -68,7 +86,10 @@ async function InvoiceDetail({ params }: { params: Promise<{ id: string }> }) {
       />
 
       {balance > 0 ? (
-        <RecordPaymentForm invoiceId={invoice.id} balance={balance} />
+        <>
+          <RecordPaymentForm invoiceId={invoice.id} balance={balance} />
+          <PayOnline invoiceId={invoice.id} providers={usableProviders} />
+        </>
       ) : (
         <Card className="py-6 text-center text-sm text-muted-foreground">
           This invoice is fully paid.

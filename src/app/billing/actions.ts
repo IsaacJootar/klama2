@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import { invoiceTotals } from "@/lib/invoice";
 import { getActingUserId } from "@/lib/current-user";
 import { naira } from "@/lib/utils";
+import { getUsableProviders, type PaymentProvider } from "@/lib/settings";
+import { initializePayment } from "@/lib/payments";
 
 export type BillingState = { ok: boolean; message: string } | null;
 
@@ -145,4 +147,39 @@ export async function closeShift(_prev: BillingState, formData: FormData): Promi
         ? `Shift closed — ${naira(variance)} over.`
         : `Shift closed — ${naira(Math.abs(variance))} short.`;
   return { ok: true, message };
+}
+
+// ── Online payment (Paystack / Flutterwave) ──
+
+export type PayInitState = { ok: true; url: string } | { ok: false; message: string } | null;
+
+export async function startOnlinePayment(_prev: PayInitState, formData: FormData): Promise<PayInitState> {
+  const provider = String(formData.get("provider") ?? "") as PaymentProvider;
+  const invoiceId = String(formData.get("invoiceId") ?? "").trim();
+  if (!invoiceId) return { ok: false, message: "Missing invoice." };
+
+  const usable = await getUsableProviders();
+  if (!usable.includes(provider)) {
+    return { ok: false, message: "That gateway isn't available." };
+  }
+
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: invoiceId },
+    include: { items: true, payments: true, guest: true },
+  });
+  if (!invoice) return { ok: false, message: "Invoice not found." };
+
+  const { balance } = invoiceTotals(invoice.items, invoice.payments);
+  if (balance <= 0) return { ok: false, message: "This invoice has nothing to pay." };
+
+  // invoiceId is recoverable from the reference prefix at verify time.
+  const reference = `${invoiceId}--${crypto.randomUUID()}`;
+  const email = invoice.guest.email || `${invoice.guest.id}@guest.hotel.local`;
+  const base = process.env.APP_URL || "http://localhost:3000";
+  const callbackUrl = `${base}/api/payments/callback?provider=${provider}`;
+
+  const init = await initializePayment(provider, { amount: balance, email, reference, callbackUrl });
+  if (!init.ok) return { ok: false, message: init.error };
+
+  return { ok: true, url: init.authorizationUrl };
 }

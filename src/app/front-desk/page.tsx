@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { STATUS_META, fmtDate, type ReservationStatus } from "@/lib/reservation";
+import { RowActions } from "./row-actions";
 
 export default function FrontDeskPage() {
   return (
@@ -57,7 +58,10 @@ async function ReservationList() {
                   Room {r.room?.number ?? "—"} · {fmtDate(r.checkIn)} – {fmtDate(r.checkOut)}
                 </p>
               </div>
-              <Badge tone={meta.tone}>{meta.label}</Badge>
+              <div className="flex shrink-0 flex-col items-end gap-2">
+                <Badge tone={meta.tone}>{meta.label}</Badge>
+                <RowActions reservationId={r.id} status={r.status} />
+              </div>
             </Card>
           </li>
         );

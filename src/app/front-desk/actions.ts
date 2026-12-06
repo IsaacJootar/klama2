@@ -74,3 +74,29 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
   revalidatePath("/front-desk");
   return { ok: true, message: `Booking created for ${guestName}.` };
 }
+
+const idSchema = z.object({ reservationId: z.string().trim().min(1) });
+
+export async function checkInReservation(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = idSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { ok: false, message: "Missing reservation." };
+
+  const res = await prisma.reservation.findUnique({
+    where: { id: parsed.data.reservationId },
+    include: { guest: true },
+  });
+  if (!res) return { ok: false, message: "Reservation not found." };
+  if (res.status !== "booked") return { ok: false, message: "Only booked guests can check in." };
+
+  await prisma.$transaction([
+    prisma.reservation.update({ where: { id: res.id }, data: { status: "checked_in" } }),
+    ...(res.roomId
+      ? [prisma.room.update({ where: { id: res.roomId }, data: { status: "occupied" } })]
+      : []),
+  ]);
+
+  revalidatePath("/");
+  revalidatePath("/front-desk");
+  revalidatePath("/rooms");
+  return { ok: true, message: `${res.guest.name} checked in.` };
+}

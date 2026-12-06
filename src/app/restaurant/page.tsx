@@ -10,9 +10,14 @@ export default function RestaurantPage() {
     <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Restaurant</h1>
-        <Link href="/restaurant/menu">
-          <Button variant="secondary" size="md">Menu</Button>
-        </Link>
+        <div className="flex gap-2">
+          <Link href="/restaurant/menu">
+            <Button variant="secondary" size="md">Menu</Button>
+          </Link>
+          <Link href="/restaurant/new">
+            <Button size="md">New order</Button>
+          </Link>
+        </div>
       </header>
       <Suspense fallback={<OrdersSkeleton />}>
         <OrdersList />

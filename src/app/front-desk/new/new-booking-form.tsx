@@ -10,10 +10,15 @@ import { Field, Input, Select } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { naira } from "@/lib/utils";
 
-type RoomOption = { id: string; number: string; type: string; rate: number };
+type Busy = { from: string; to: string };
+type RoomOption = { id: string; number: string; type: string; rate: number; busy: Busy[] };
 
 function iso(date: Date) {
   return date.toISOString().slice(0, 10);
+}
+
+function overlaps(aFrom: number, aTo: number, bFrom: number, bTo: number) {
+  return aFrom < bTo && bFrom < aTo;
 }
 
 export function NewBookingForm({ rooms }: { rooms: RoomOption[] }) {
@@ -27,11 +32,27 @@ export function NewBookingForm({ rooms }: { rooms: RoomOption[] }) {
   const [checkIn, setCheckIn] = useState(iso(today));
   const [checkOut, setCheckOut] = useState(iso(tomorrow));
 
-  const selectedRoom = rooms.find((r) => r.id === roomId);
   const nights = useMemo(() => {
     const ms = new Date(checkOut).getTime() - new Date(checkIn).getTime();
     return Math.max(0, Math.round(ms / 86_400_000));
   }, [checkIn, checkOut]);
+
+  // Only rooms whose existing bookings don't overlap the chosen dates.
+  const availableRooms = useMemo(() => {
+    if (nights <= 0) return [];
+    const ci = new Date(checkIn).getTime();
+    const co = new Date(checkOut).getTime();
+    return rooms.filter(
+      (r) => !r.busy.some((b) => overlaps(ci, co, Date.parse(b.from), Date.parse(b.to))),
+    );
+  }, [rooms, checkIn, checkOut, nights]);
+
+  // If the chosen room becomes unavailable after a date change, clear it.
+  useEffect(() => {
+    if (roomId && !availableRooms.some((r) => r.id === roomId)) setRoomId("");
+  }, [availableRooms, roomId]);
+
+  const selectedRoom = availableRooms.find((r) => r.id === roomId);
   const estimate = selectedRoom && nights > 0 ? selectedRoom.rate * nights : 0;
 
   useEffect(() => {
@@ -66,9 +87,13 @@ export function NewBookingForm({ rooms }: { rooms: RoomOption[] }) {
           <Field label="Room" htmlFor="roomId">
             <Select id="roomId" name="roomId" required value={roomId} onChange={(e) => setRoomId(e.target.value)}>
               <option value="" disabled>
-                {rooms.length ? "Choose a room" : "No rooms available"}
+                {nights <= 0
+                  ? "Pick dates first"
+                  : availableRooms.length
+                    ? "Choose a room"
+                    : "No rooms free for these dates"}
               </option>
-              {rooms.map((r) => (
+              {availableRooms.map((r) => (
                 <option key={r.id} value={r.id}>
                   Room {r.number} — {r.type} ({naira(r.rate)}/night)
                 </option>
@@ -100,7 +125,7 @@ export function NewBookingForm({ rooms }: { rooms: RoomOption[] }) {
             <span className="font-semibold">{naira(estimate)}</span>
           </div>
 
-          <SubmitButton className="w-full" size="lg" disabled={rooms.length === 0}>
+          <SubmitButton className="w-full" size="lg" disabled={availableRooms.length === 0}>
             Create booking
           </SubmitButton>
         </Card>

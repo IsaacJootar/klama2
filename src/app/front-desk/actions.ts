@@ -37,8 +37,22 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
   if (!room) {
     return { ok: false, message: "That room no longer exists." };
   }
-  if (room.status !== "ready") {
-    return { ok: false, message: `Room ${room.number} is not available.` };
+  if (room.status === "out_of_service") {
+    return { ok: false, message: `Room ${room.number} is out of service.` };
+  }
+
+  // Prevent double-booking: no active reservation on this room may overlap
+  // the requested window ([checkIn, checkOut) half-open).
+  const conflict = await prisma.reservation.findFirst({
+    where: {
+      roomId: room.id,
+      status: { in: ["booked", "checked_in"] },
+      checkIn: { lt: co },
+      checkOut: { gt: ci },
+    },
+  });
+  if (conflict) {
+    return { ok: false, message: `Room ${room.number} is already booked for those dates.` };
   }
 
   const nights = nightsBetween(ci, co);

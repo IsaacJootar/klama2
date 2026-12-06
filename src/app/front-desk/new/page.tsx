@@ -15,8 +15,14 @@ export default function NewBookingPage() {
 async function BookingFormLoader() {
   await connection();
   const rooms = await prisma.room.findMany({
-    where: { status: "ready" },
-    include: { roomType: true },
+    where: { status: { not: "out_of_service" } },
+    include: {
+      roomType: true,
+      reservations: {
+        where: { status: { in: ["booked", "checked_in"] } },
+        select: { checkIn: true, checkOut: true },
+      },
+    },
     orderBy: { number: "asc" },
   });
 
@@ -27,6 +33,10 @@ async function BookingFormLoader() {
         number: r.number,
         type: r.roomType.name,
         rate: r.roomType.baseRate,
+        busy: r.reservations.map((v) => ({
+          from: v.checkIn.toISOString(),
+          to: v.checkOut.toISOString(),
+        })),
       }))}
     />
   );

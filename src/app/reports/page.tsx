@@ -3,8 +3,11 @@ import { connection } from "next/server";
 import { prisma } from "@/lib/db";
 import { naira } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { invoiceTotals } from "@/lib/invoice";
+import { categoryTone } from "@/lib/expense";
+import { methodLabel } from "@/lib/payment";
 
 function startOfToday() {
   const d = new Date();
@@ -32,7 +35,77 @@ export default function ReportsPage() {
       <Suspense fallback={<div className="h-56 animate-pulse rounded-xl bg-muted" />}>
         <RevenueTrend />
       </Suspense>
+      <Suspense fallback={<div className="h-56 animate-pulse rounded-xl bg-muted" />}>
+        <MonthBreakdown />
+      </Suspense>
     </div>
+  );
+}
+
+function groupSum<T>(rows: T[], key: (r: T) => string, amt: (r: T) => number) {
+  const m = new Map<string, number>();
+  for (const r of rows) m.set(key(r), (m.get(key(r)) ?? 0) + amt(r));
+  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+async function MonthBreakdown() {
+  await connection();
+  const month = startOfMonth();
+
+  const [payments, expenses] = await Promise.all([
+    prisma.payment.findMany({ where: { paidAt: { gte: month } }, select: { amount: true, method: true } }),
+    prisma.expense.findMany({ where: { spentAt: { gte: month } }, select: { amount: true, category: true } }),
+  ]);
+
+  const revByMethod = groupSum(payments, (p) => p.method, (p) => p.amount);
+  const expByCategory = groupSum(expenses, (e) => e.category, (e) => e.amount);
+  const revMax = Math.max(1, ...revByMethod.map(([, v]) => v));
+  const expMax = Math.max(1, ...expByCategory.map(([, v]) => v));
+
+  return (
+    <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <Card className="space-y-3">
+        <h2 className="text-sm font-semibold">Revenue by method · {monthLabel()}</h2>
+        {revByMethod.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">No payments this month.</p>
+        ) : (
+          <ul className="space-y-2.5">
+            {revByMethod.map(([method, amt]) => (
+              <li key={method} className="space-y-1">
+                <div className="flex items-center justify-between text-sm">
+                  <span>{methodLabel(method)}</span>
+                  <span className="font-medium tabular-nums">{naira(amt)}</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-brand-500" style={{ width: `${(amt / revMax) * 100}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card className="space-y-3">
+        <h2 className="text-sm font-semibold">Expenses by category · {monthLabel()}</h2>
+        {expByCategory.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">No expenses this month.</p>
+        ) : (
+          <ul className="space-y-2.5">
+            {expByCategory.map(([category, amt]) => (
+              <li key={category} className="space-y-1">
+                <div className="flex items-center justify-between text-sm">
+                  <Badge tone={categoryTone(category)}>{category}</Badge>
+                  <span className="font-medium tabular-nums">{naira(amt)}</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-amber-500" style={{ width: `${(amt / expMax) * 100}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </section>
   );
 }
 

@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { prisma } from "./db";
 import { COOKIE_NAME, verifyToken } from "./auth-shared";
 
@@ -6,6 +7,10 @@ export type CurrentUser = { id: string; name: string; email: string; role: strin
 
 // The signed-in staff member, from the verified session cookie, or null.
 export async function getCurrentUser(): Promise<CurrentUser | null> {
+  // Resolving the user is request-time work: it reads the cookie and checks the
+  // token's expiry with Date.now(). connection() marks it so, so a parent render
+  // (e.g. the layout) isn't flagged for reading the clock while prerendering.
+  await connection();
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   const userId = await verifyToken(token);
   if (!userId) return null;

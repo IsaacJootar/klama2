@@ -36,3 +36,41 @@ export async function getUsableProviders(): Promise<PaymentProvider[]> {
   const enabled = await getEnabledProviders();
   return PAYMENT_PROVIDERS.filter((p) => enabled.has(p) && providerKeyConfigured(p));
 }
+
+// ── Hotel profile (shown in the app header and on printed invoices) ──
+
+export type HotelProfile = { name: string; address: string; phone: string; email: string };
+
+export const DEFAULT_HOTEL_NAME = "Hotel";
+
+const HOTEL_KEYS = {
+  name: "hotel.name",
+  address: "hotel.address",
+  phone: "hotel.phone",
+  email: "hotel.email",
+} as const;
+
+export async function getHotelProfile(): Promise<HotelProfile> {
+  const rows = await prisma.setting.findMany({ where: { key: { in: Object.values(HOTEL_KEYS) } } });
+  const val = (k: string) => rows.find((r) => r.key === k)?.value ?? "";
+  return {
+    name: val(HOTEL_KEYS.name) || DEFAULT_HOTEL_NAME,
+    address: val(HOTEL_KEYS.address),
+    phone: val(HOTEL_KEYS.phone),
+    email: val(HOTEL_KEYS.email),
+  };
+}
+
+export async function setHotelProfile(p: HotelProfile): Promise<void> {
+  const entries: [string, string][] = [
+    [HOTEL_KEYS.name, p.name],
+    [HOTEL_KEYS.address, p.address],
+    [HOTEL_KEYS.phone, p.phone],
+    [HOTEL_KEYS.email, p.email],
+  ];
+  await prisma.$transaction(
+    entries.map(([key, value]) =>
+      prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } }),
+    ),
+  );
+}

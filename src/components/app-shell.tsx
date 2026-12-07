@@ -26,6 +26,7 @@ const NAV: Item[] = [
   { href: "/reports", label: "Reports", section: "admin", icon: IconChart },
   { href: "/staff", label: "Staff", section: "admin", icon: IconUsers },
   { href: "/activity", label: "Activity", section: "admin", icon: IconActivity },
+  { href: "/settings", label: "Settings", section: "admin", icon: IconSettings },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -36,7 +37,15 @@ function initial(name: string) {
   return name.trim().charAt(0).toUpperCase() || "?";
 }
 
-export function AppShell({ children, user }: { children: React.ReactNode; user: ShellUser }) {
+export function AppShell({
+  children,
+  user,
+  hotelName = "Hotel",
+}: {
+  children: React.ReactNode;
+  user: ShellUser;
+  hotelName?: string;
+}) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -65,8 +74,8 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border bg-surface md:flex">
         <div className="flex h-14 items-center gap-2 px-5 text-brand-700">
-          <IconHome className="h-5 w-5" />
-          <span className="text-base font-bold tracking-tight">Hotel</span>
+          <IconHome className="h-5 w-5 shrink-0" />
+          <span className="truncate text-base font-bold tracking-tight">{hotelName}</span>
         </div>
         <nav className="flex-1 space-y-1 px-3 py-2">
           {nav.map((item) => {
@@ -114,8 +123,8 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
 
       {/* Mobile top bar */}
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-surface/90 px-4 backdrop-blur md:hidden">
-        <IconHome className="h-5 w-5 text-brand-700" />
-        <span className="text-base font-bold tracking-tight">Hotel</span>
+        <IconHome className="h-5 w-5 shrink-0 text-brand-700" />
+        <span className="truncate text-base font-bold tracking-tight">{hotelName}</span>
         {user && (
           <form action={logout} className="ml-auto">
             <button
@@ -302,6 +311,14 @@ function IconActivity({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+    </svg>
+  );
+}
+function IconSettings({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
     </svg>
   );
 }

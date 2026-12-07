@@ -4,6 +4,7 @@ import "./globals.css";
 import { Toaster } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { getCurrentUser } from "@/lib/current-user";
+import { getHotelProfile } from "@/lib/settings";
 
 export const metadata: Metadata = {
   title: "Hotel",
@@ -24,6 +25,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 
 async function Shell({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
-  return <AppShell user={user}>{children}</AppShell>;
+  const [user, hotel] = await Promise.all([getCurrentUser(), getHotelProfile()]);
+  return (
+    <AppShell user={user} hotelName={hotel.name}>
+      {children}
+    </AppShell>
+  );
 }

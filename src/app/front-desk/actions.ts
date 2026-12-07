@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { nightsBetween, makeReference, rateFor } from "@/lib/reservation";
 import { naira } from "@/lib/utils";
@@ -175,7 +176,10 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
   revalidatePath("/front-desk");
   revalidatePath("/billing");
   const roomsLabel = ordered.length === 1 ? `Room ${ordered[0].number}` : `${ordered.length} rooms`;
-  return { ok: true, message: `Booking ${reference} created for ${guestName} · ${roomsLabel}.` };
+  // Land on the reservations list with a flash the client turns into a toast.
+  redirect(
+    `/front-desk?booked=${encodeURIComponent(reference)}&rooms=${encodeURIComponent(roomsLabel)}`,
+  );
 }
 
 const idSchema = z.object({ reservationId: z.string().trim().min(1) });

@@ -67,7 +67,7 @@ export function NewBookingForm({
   const [checkIn, setCheckIn] = useState(iso(today));
   const [checkOut, setCheckOut] = useState(iso(tomorrow));
   const [market, setMarket] = useState<BookingMarket>("domestic");
-  const [roomId, setRoomId] = useState(preselectRoomId ?? "");
+  const [selectedIds, setSelectedIds] = useState<string[]>(preselectRoomId ? [preselectRoomId] : []);
   const [guestName, setGuestName] = useState("");
   const [discountKind, setDiscountKind] = useState<"none" | "percent" | "fixed">("none");
   const [discountValue, setDiscountValue] = useState("");
@@ -85,7 +85,7 @@ export function NewBookingForm({
     setCheckOut(`${out.getFullYear()}-${mm}-${dd}`);
   }
 
-  // Rooms of a type that are free for the chosen window.
+  // Rooms of each type that are free for the chosen window.
   const freeRooms = useMemo(() => {
     const ci = new Date(checkIn).getTime();
     const co = new Date(checkOut).getTime();
@@ -103,24 +103,37 @@ export function NewBookingForm({
     return map;
   }, [roomTypes, checkIn, checkOut, nights]);
 
-  // The currently selected room and its type.
-  const selected = useMemo(() => {
+  // Resolve a room id to its room + type.
+  function resolve(id: string) {
     for (const t of roomTypes) {
-      const r = t.rooms.find((rm) => rm.id === roomId);
+      const r = t.rooms.find((rm) => rm.id === id);
       if (r) return { room: r, type: t };
     }
     return null;
-  }, [roomTypes, roomId]);
+  }
 
-  // Clear the selection if it stops being available after a date change.
+  // Drop any selected room that stops being free after a date change.
   useEffect(() => {
-    if (!roomId || !selected) return;
-    const free = freeRooms.get(selected.type.id) ?? [];
-    if (!free.some((r) => r.id === roomId)) setRoomId("");
-  }, [freeRooms, roomId, selected]);
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => {
+        const hit = resolve(id);
+        if (!hit) return false;
+        return (freeRooms.get(hit.type.id) ?? []).some((r) => r.id === id);
+      });
+      return next.length === prev.length ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freeRooms]);
 
-  const rate = selected ? rateFor(selected.type, market) : 0;
-  const roomCharge = rate * nights;
+  const selectedSet = new Set(selectedIds);
+  const lines = selectedIds
+    .map((id) => {
+      const hit = resolve(id);
+      return hit ? { id, room: hit.room, type: hit.type, rate: rateFor(hit.type, market) } : null;
+    })
+    .filter((l): l is NonNullable<typeof l> => l !== null);
+
+  const roomCharge = lines.reduce((s, l) => s + l.rate * nights, 0);
   const discountAmount =
     discountKind === "percent"
       ? Math.round((roomCharge * (Number(discountValue) || 0)) / 100)
@@ -129,7 +142,21 @@ export function NewBookingForm({
         : 0;
   const total = Math.max(0, roomCharge - discountAmount);
 
-  const step = nights <= 0 ? 1 : !roomId ? 2 : !guestName.trim() ? 3 : 4;
+  const step = nights <= 0 ? 1 : selectedIds.length === 0 ? 2 : !guestName.trim() ? 3 : 4;
+
+  function addRoom(typeId: string) {
+    const free = freeRooms.get(typeId) ?? [];
+    const next = free.find((r) => !selectedSet.has(r.id));
+    if (next) setSelectedIds((prev) => [...prev, next.id]);
+  }
+
+  function removeRoom(id: string) {
+    setSelectedIds((prev) => prev.filter((x) => x !== id));
+  }
+
+  function swapRoom(oldId: string, newId: string) {
+    setSelectedIds((prev) => prev.map((x) => (x === oldId ? newId : x)));
+  }
 
   useEffect(() => {
     if (!state) return;
@@ -284,14 +311,14 @@ export function NewBookingForm({
               </span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Add a room from any type. The rate shown follows the booking market.
+              Add as many rooms as you need — they all go into one reservation.
             </p>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {roomTypes.map((t) => {
                 const free = freeRooms.get(t.id) ?? [];
-                const count = free.length;
-                const isSelected = selected?.type.id === t.id;
+                const addedOfType = lines.filter((l) => l.type.id === t.id).length;
+                const canAdd = free.some((r) => !selectedSet.has(r.id));
                 const typeRate = rateFor(t, market);
                 return (
                   <Card key={t.id} className="flex flex-col gap-2">
@@ -300,12 +327,12 @@ export function NewBookingForm({
                       <span
                         className={cn(
                           "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                          count > 0
+                          free.length > 0
                             ? "bg-emerald-50 text-emerald-700"
                             : "bg-red-50 text-red-700",
                         )}
                       >
-                        {nights <= 0 ? "—" : count > 0 ? `${count} free` : "None free"}
+                        {nights <= 0 ? "—" : free.length > 0 ? `${free.length} free` : "None free"}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">Sleeps {t.capacity}</p>
@@ -313,38 +340,14 @@ export function NewBookingForm({
                       <span className="text-lg font-bold tracking-tight">{naira(typeRate)}</span>
                       <span className="text-xs text-muted-foreground"> / night</span>
                     </p>
-
-                    {isSelected ? (
-                      <div className="space-y-2">
-                        <Select
-                          aria-label="Choose specific room"
-                          value={roomId}
-                          onChange={(e) => setRoomId(e.target.value)}
-                        >
-                          {free.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              Room {r.number}
-                            </option>
-                          ))}
-                        </Select>
-                        <button
-                          type="button"
-                          onClick={() => setRoomId("")}
-                          className="w-full rounded-lg border border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={count === 0}
-                        onClick={() => setRoomId(free[0]?.id ?? "")}
-                        className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
-                      >
-                        {selected ? "Switch to this room" : "Add room"}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={!canAdd}
+                      onClick={() => addRoom(t.id)}
+                      className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+                    >
+                      {addedOfType > 0 ? `Add another (${addedOfType} added)` : "Add room"}
+                    </button>
                   </Card>
                 );
               })}
@@ -359,10 +362,10 @@ export function NewBookingForm({
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Your selection
               </p>
-              {selected && (
+              {lines.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setRoomId("")}
+                  onClick={() => setSelectedIds([])}
                   className="text-sm font-medium text-muted-foreground hover:text-foreground"
                 >
                   Clear
@@ -370,52 +373,89 @@ export function NewBookingForm({
               )}
             </div>
 
-            {!selected ? (
+            {lines.length === 0 ? (
               <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-12 text-center">
                 <p className="font-medium">Add a room to begin</p>
                 <p className="px-6 text-sm text-muted-foreground">
-                  Your room, guest details and price will appear here.
+                  Your rooms, guest details and price will appear here.
                 </p>
               </div>
             ) : (
               <>
                 <div>
                   <p className="text-sm font-semibold">
-                    1 room · {nights} night{nights > 1 ? "s" : ""}
+                    {lines.length} room{lines.length > 1 ? "s" : ""} · {nights} night
+                    {nights > 1 ? "s" : ""}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {longDate(checkIn)} → {longDate(checkOut)}
                   </p>
                 </div>
 
-                <div className="flex items-start justify-between gap-2 border-y border-border py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">
-                      {selected.type.name} · Room {selected.room.number}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {naira(rate)} × {nights} night{nights > 1 ? "s" : ""}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-sm font-semibold tabular-nums">
-                    {naira(roomCharge)}
-                  </span>
-                </div>
+                <ul className="divide-y divide-border border-y border-border">
+                  {lines.map((l) => {
+                    // Rooms of this type free for the dates and not taken by another line.
+                    const swapOptions = (freeRooms.get(l.type.id) ?? []).filter(
+                      (r) => r.id === l.id || !selectedSet.has(r.id),
+                    );
+                    return (
+                      <li key={l.id} className="flex items-start justify-between gap-2 py-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{l.type.name}</p>
+                          <div className="mt-1 flex items-center gap-2">
+                            <select
+                              aria-label="Choose room"
+                              value={l.id}
+                              onChange={(e) => swapRoom(l.id, e.target.value)}
+                              className="rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                            >
+                              {swapOptions.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  Room {r.number}
+                                </option>
+                              ))}
+                            </select>
+                            <span className="text-xs text-muted-foreground">
+                              {naira(l.rate)} × {nights}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="text-sm font-semibold tabular-nums">
+                            {naira(l.rate * nights)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeRoom(l.id)}
+                            className="text-xs font-medium text-red-600 hover:text-red-700"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
 
-                {discountAmount > 0 && (
+                <div className="space-y-1">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Staff discount</span>
-                    <span className="tabular-nums text-emerald-700">−{naira(discountAmount)}</span>
+                    <span className="text-muted-foreground">Subtotal</span>
+                    <span className="tabular-nums">{naira(roomCharge)}</span>
                   </div>
-                )}
-
-                <div className="flex items-center justify-between border-t border-border pt-3">
-                  <span className="text-sm font-medium">Total</span>
-                  <span className="text-xl font-bold tabular-nums">{naira(total)}</span>
+                  {discountAmount > 0 && (
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Staff discount</span>
+                      <span className="tabular-nums text-emerald-700">−{naira(discountAmount)}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between border-t border-border pt-2">
+                    <span className="text-sm font-medium">Total</span>
+                    <span className="text-xl font-bold tabular-nums">{naira(total)}</span>
+                  </div>
                 </div>
 
                 <form action={formAction} className="space-y-3">
-                  <input type="hidden" name="roomId" value={roomId} />
+                  <input type="hidden" name="roomIds" value={selectedIds.join(",")} />
                   <input type="hidden" name="checkIn" value={checkIn} />
                   <input type="hidden" name="checkOut" value={checkOut} />
                   <input type="hidden" name="market" value={market} />
@@ -539,7 +579,11 @@ export function NewBookingForm({
                     />
                   </div>
 
-                  <SubmitButton className="w-full" size="lg" disabled={nights <= 0 || !roomId}>
+                  <SubmitButton
+                    className="w-full"
+                    size="lg"
+                    disabled={nights <= 0 || selectedIds.length === 0}
+                  >
                     Confirm booking · {naira(total)}
                   </SubmitButton>
                 </form>

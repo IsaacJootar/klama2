@@ -29,9 +29,10 @@ async function BookingFormLoader({
       rooms: {
         where: { status: { not: "out_of_service" } },
         include: {
-          reservations: {
-            where: { status: { in: ["booked", "checked_in"] } },
-            select: { checkIn: true, checkOut: true },
+          // All bookings on this room come through the join (primary + extra rooms).
+          reservationRooms: {
+            where: { reservation: { status: { in: ["booked", "checked_in"] } } },
+            select: { reservation: { select: { checkIn: true, checkOut: true } } },
           },
         },
         orderBy: { number: "asc" },
@@ -52,9 +53,9 @@ async function BookingFormLoader({
         rooms: t.rooms.map((r) => ({
           id: r.id,
           number: r.number,
-          busy: r.reservations.map((v) => ({
-            from: v.checkIn.toISOString(),
-            to: v.checkOut.toISOString(),
+          busy: r.reservationRooms.map((rr) => ({
+            from: rr.reservation.checkIn.toISOString(),
+            to: rr.reservation.checkOut.toISOString(),
           })),
         })),
       }))}

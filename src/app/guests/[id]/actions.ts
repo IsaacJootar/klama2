@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/current-user";
 import { canUse } from "@/lib/permissions";
 import { ID_TYPES } from "@/lib/reservation";
+import { logActivity } from "@/lib/activity";
 
 export type EditGuestState = { ok: false; message: string } | null;
 
@@ -48,6 +49,13 @@ export async function updateGuest(
       idType,
       idDocument: parsed.data.idDocument || null,
     },
+  });
+
+  await logActivity({
+    action: "guest.update",
+    summary: `Updated guest ${name}`,
+    entity: "guest",
+    entityId: id,
   });
 
   revalidatePath("/guests");

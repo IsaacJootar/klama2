@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/current-user";
 import { canUse } from "@/lib/permissions";
 import { EXPENSE_CATEGORIES } from "@/lib/expense";
+import { logActivity } from "@/lib/activity";
+import { naira } from "@/lib/utils";
 
 export type NewExpenseState = { ok: false; message: string } | null;
 
@@ -33,7 +35,7 @@ export async function createExpense(_prev: NewExpenseState, formData: FormData):
     return { ok: false, message: "Enter a valid date." };
   }
 
-  await prisma.expense.create({
+  const created = await prisma.expense.create({
     data: {
       category,
       amount,
@@ -41,6 +43,13 @@ export async function createExpense(_prev: NewExpenseState, formData: FormData):
       vendor: vendor || null,
       ...(when ? { spentAt: when } : {}),
     },
+  });
+
+  await logActivity({
+    action: "expense.create",
+    summary: `${naira(amount)} — ${category}${description ? ` · ${description}` : ""}`,
+    entity: "expense",
+    entityId: created.id,
   });
 
   redirect("/expenses?added=1");

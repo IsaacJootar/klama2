@@ -6,7 +6,8 @@ import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { getCurrentUser } from "@/lib/current-user";
 import { canUse } from "@/lib/permissions";
-import { ROLES } from "@/lib/roles";
+import { ROLES, roleLabel } from "@/lib/roles";
+import { logActivity } from "@/lib/activity";
 
 export type StaffActionState = { ok: boolean; message: string } | null;
 
@@ -51,6 +52,15 @@ export async function updateStaff(_prev: StaffActionState, formData: FormData): 
   }
 
   await prisma.user.update({ where: { id }, data: { name, role } });
+  await logActivity({
+    action: "staff.update",
+    summary:
+      role !== target.role
+        ? `Updated ${name} · role → ${roleLabel(role)}`
+        : `Updated ${name}'s details`,
+    entity: "staff",
+    entityId: id,
+  });
   redirect(`/staff?updated=${encodeURIComponent(name)}`);
 }
 
@@ -77,6 +87,12 @@ export async function setActive(_prev: StaffActionState, formData: FormData): Pr
   }
 
   await prisma.user.update({ where: { id }, data: { active } });
+  await logActivity({
+    action: active ? "staff.activate" : "staff.deactivate",
+    summary: `${active ? "Reactivated" : "Deactivated"} ${target.name}`,
+    entity: "staff",
+    entityId: id,
+  });
   redirect(`/staff?updated=${encodeURIComponent(target.name)}`);
 }
 
@@ -99,5 +115,11 @@ export async function resetPassword(_prev: StaffActionState, formData: FormData)
   if (!target) return { ok: false, message: "Staff member not found." };
 
   await prisma.user.update({ where: { id }, data: { password: await hashPassword(password) } });
+  await logActivity({
+    action: "staff.reset_password",
+    summary: `Reset ${target.name}'s password`,
+    entity: "staff",
+    entityId: id,
+  });
   return { ok: true, message: "Password reset." };
 }

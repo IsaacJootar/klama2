@@ -6,7 +6,8 @@ import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { getCurrentUser } from "@/lib/current-user";
 import { canUse } from "@/lib/permissions";
-import { ROLES } from "@/lib/roles";
+import { ROLES, roleLabel } from "@/lib/roles";
+import { logActivity } from "@/lib/activity";
 
 export type NewStaffState = { ok: false; message: string } | null;
 
@@ -32,8 +33,15 @@ export async function createStaff(_prev: NewStaffState, formData: FormData): Pro
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) return { ok: false, message: "That email is already in use." };
 
-  await prisma.user.create({
+  const created = await prisma.user.create({
     data: { name, email, role, password: await hashPassword(password) },
+  });
+
+  await logActivity({
+    action: "staff.create",
+    summary: `Added ${name} as ${roleLabel(role)}`,
+    entity: "staff",
+    entityId: created.id,
   });
 
   redirect(`/staff?created=${encodeURIComponent(name)}`);

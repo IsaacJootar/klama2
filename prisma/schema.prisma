@@ -19,6 +19,7 @@ model User {
   email     String         @unique
   role      String         @default("receptionist") // receptionist | housekeeping | kitchen | manager
   password  String
+  active    Boolean        @default(true) // deactivated staff can't sign in; kept for payment/shift history
   createdAt DateTime       @default(now())
   shifts    CashierShift[]
   payments  Payment[]

@@ -12,3 +12,15 @@ export const ROLE_LABEL: Record<string, string> = {
 export function roleLabel(role: string): string {
   return ROLE_LABEL[role] ?? role;
 }
+
+// Badge tones per role (matches the Badge component's Tone union).
+export const ROLE_TONE: Record<string, "brand" | "blue" | "amber" | "purple" | "neutral"> = {
+  manager: "purple",
+  receptionist: "brand",
+  housekeeping: "blue",
+  kitchen: "amber",
+};
+
+export function roleTone(role: string): "brand" | "blue" | "amber" | "purple" | "neutral" {
+  return ROLE_TONE[role] ?? "neutral";
+}

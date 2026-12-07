@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { cn } from "@/lib/utils";
-import { STATUS_META, type ReservationStatus } from "@/lib/reservation";
+import { StatCard } from "@/components/ui/stat-card";
+import { STATUS_META, fmtDate, displayRef, type ReservationStatus } from "@/lib/reservation";
 
 // A 14-day availability grid (rooms × days). Read-only planning view; the grid
 // scrolls horizontally on small screens with the room column pinned left.
@@ -96,6 +97,35 @@ async function Calendar({ searchParams }: { searchParams: Promise<{ start?: stri
     else byRoom.set(l.roomId, [l]);
   }
 
+  // Daily occupancy: distinct rooms sold each day, over sellable rooms
+  // (out-of-service rooms are excluded from the denominator).
+  const occByDay = days.map(() => new Set<string>());
+  for (const l of links) {
+    const ci = startOfDay(l.reservation.checkIn).getTime();
+    const co = startOfDay(l.reservation.checkOut).getTime();
+    days.forEach((d, i) => {
+      const t = d.getTime();
+      if (ci <= t && t < co) occByDay[i].add(l.roomId);
+    });
+  }
+  const sellable = rooms.filter((r) => r.status !== "out_of_service").length;
+  const occCounts = occByDay.map((s) => s.size);
+  const occPct = (i: number) => (sellable ? Math.round((occCounts[i] / sellable) * 100) : 0);
+  const avgPct = sellable
+    ? Math.round((occCounts.reduce((a, b) => a + b, 0) / (sellable * DAYS)) * 100)
+    : 0;
+  let peakIdx = 0;
+  for (let i = 1; i < occCounts.length; i++) if (occCounts[i] > occCounts[peakIdx]) peakIdx = i;
+  const peakCount = occCounts[peakIdx] ?? 0;
+  const peakLabel = days[peakIdx]?.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" });
+
+  function occTint(pct: number) {
+    if (pct === 0) return "";
+    if (pct < 34) return "bg-brand-500/10";
+    if (pct < 67) return "bg-brand-500/25";
+    return "bg-brand-500/40";
+  }
+
   const rangeLabel = `${windowStart.toLocaleDateString("en-NG", {
     day: "numeric",
     month: "short",
@@ -127,6 +157,23 @@ async function Calendar({ searchParams }: { searchParams: Promise<{ start?: stri
         </div>
         <span className="text-sm font-medium text-muted-foreground">{rangeLabel}</span>
       </div>
+
+      {rooms.length > 0 && (
+        <div className="grid grid-cols-2 gap-3">
+          <StatCard
+            tone="brand"
+            label="Avg occupancy"
+            value={`${avgPct}%`}
+            sub={`${sellable} sellable room${sellable === 1 ? "" : "s"}`}
+          />
+          <StatCard
+            tone="green"
+            label="Busiest day"
+            value={peakCount > 0 ? `${peakCount}/${sellable}` : "—"}
+            sub={peakCount > 0 ? peakLabel : "no bookings in view"}
+          />
+        </div>
+      )}
 
       <Legend />
 
@@ -169,6 +216,27 @@ async function Calendar({ searchParams }: { searchParams: Promise<{ start?: stri
                   );
                 })}
               </tr>
+              <tr>
+                <th className="sticky left-0 z-10 border-b border-r border-border bg-surface px-2 py-1 text-left text-[10px] font-semibold uppercase text-muted-foreground">
+                  Occ.
+                </th>
+                {days.map((d, i) => {
+                  const pct = occPct(i);
+                  return (
+                    <th
+                      key={i}
+                      title={`${occCounts[i]}/${sellable} rooms occupied`}
+                      className={cn(
+                        "border-b border-border px-1 py-1 text-center text-[10px] font-medium tabular-nums",
+                        occTint(pct),
+                        pct >= 67 ? "text-brand-700" : "text-muted-foreground",
+                      )}
+                    >
+                      {pct}%
+                    </th>
+                  );
+                })}
+              </tr>
             </thead>
             <tbody>
               {rooms.map((room) => {
@@ -203,10 +271,14 @@ async function Calendar({ searchParams }: { searchParams: Promise<{ start?: stri
                         const co = startOfDay(cover.reservation.checkOut).getTime();
                         const startsHere = ci === t;
                         const endsHere = co === addDays(d, 1).getTime();
-                        const meta =
-                          STATUS_META[cover.reservation.status as ReservationStatus] ?? STATUS_META.booked;
+                        const res = cover.reservation;
+                        const meta = STATUS_META[res.status as ReservationStatus] ?? STATUS_META.booked;
+                        const tip = `${res.guest.name} · ${meta.label} · ${fmtDate(res.checkIn)} → ${fmtDate(
+                          res.checkOut,
+                        )} · ${displayRef(res)}`;
                         bar = (
                           <div
+                            title={tip}
                             className={cn(
                               "h-6 min-w-0 flex-1",
                               TONE_BG[meta.tone] ?? "bg-slate-300",

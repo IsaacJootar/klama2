@@ -21,6 +21,13 @@ function dayRange(d = new Date()) {
   return { start, end };
 }
 
+// Primary room number, with "+N" when the booking holds extra rooms.
+function roomLabel(r: { room: { number: string } | null; rooms: { id: string }[] }) {
+  if (!r.room) return "—";
+  const extra = r.rooms.length - 1;
+  return extra > 0 ? `${r.room.number} +${extra}` : r.room.number;
+}
+
 async function TodayContent() {
   await connection(); // request-time render: reads the clock and the live DB
   const { start, end } = dayRange();
@@ -28,12 +35,12 @@ async function TodayContent() {
   const [arrivals, departures, inHouse, rooms, paymentsToday, openInvoices] = await Promise.all([
     prisma.reservation.findMany({
       where: { status: "booked", checkIn: { gte: start, lt: end } },
-      include: { guest: true, room: true },
+      include: { guest: true, room: true, rooms: { select: { id: true } } },
       orderBy: { checkIn: "asc" },
     }),
     prisma.reservation.findMany({
       where: { status: "checked_in", checkOut: { gte: start, lt: end } },
-      include: { guest: true, room: true },
+      include: { guest: true, room: true, rooms: { select: { id: true } } },
       orderBy: { checkOut: "asc" },
     }),
     prisma.reservation.count({ where: { status: "checked_in" } }),
@@ -91,14 +98,14 @@ async function TodayContent() {
         <Card>
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Arrivals</h2>
           <GuestList
-            rows={arrivals.map((r) => ({ id: r.id, name: r.guest.name, room: r.room?.number ?? "—" }))}
+            rows={arrivals.map((r) => ({ id: r.id, name: r.guest.name, room: roomLabel(r) }))}
             empty="No arrivals expected today."
           />
         </Card>
         <Card>
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Departures</h2>
           <GuestList
-            rows={departures.map((r) => ({ id: r.id, name: r.guest.name, room: r.room?.number ?? "—" }))}
+            rows={departures.map((r) => ({ id: r.id, name: r.guest.name, room: roomLabel(r) }))}
             empty="No departures due today."
           />
         </Card>

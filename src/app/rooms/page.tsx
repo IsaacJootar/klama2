@@ -31,9 +31,10 @@ async function RoomBoard() {
   const rooms = await prisma.room.findMany({
     include: {
       roomType: true,
-      reservations: {
-        where: { status: "checked_in" },
-        include: { guest: true },
+      // The in-house guest may hold this room as a primary or extra room.
+      reservationRooms: {
+        where: { reservation: { status: "checked_in" } },
+        include: { reservation: { include: { guest: true } } },
         take: 1,
       },
     },
@@ -99,7 +100,7 @@ async function RoomBoard() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {g.rooms.map((r) => {
               const meta = roomStatusMeta(r.status);
-              const occupant = r.reservations[0]?.guest.name;
+              const occupant = r.reservationRooms[0]?.reservation.guest.name;
               return (
                 <Card key={r.id} className="flex flex-col gap-2">
                   <div className="flex items-start justify-between">

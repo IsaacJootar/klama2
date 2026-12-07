@@ -109,6 +109,7 @@ async function ReservationList({ searchParams }: { searchParams: Promise<SP> }) 
       include: {
         guest: true,
         room: { include: { roomType: true } },
+        rooms: { include: { room: { include: { roomType: true } } } },
         invoice: { include: { items: true, payments: true } },
       },
       orderBy,
@@ -193,6 +194,17 @@ async function ReservationList({ searchParams }: { searchParams: Promise<SP> }) 
             const totals = r.invoice ? invoiceTotals(r.invoice.items, r.invoice.payments) : null;
             const pay = totals ? PAYMENT_STATE[paymentState(totals.charges, totals.paid)] : null;
             const nights = nightsBetween(r.checkIn, r.checkOut);
+            const roomList = r.rooms.length
+              ? r.rooms.map((rr) => rr.room)
+              : r.room
+                ? [r.room]
+                : [];
+            const roomLabel =
+              roomList.length === 0
+                ? "No room"
+                : roomList.length === 1
+                  ? `Room ${roomList[0].number} · ${roomList[0].roomType.name}`
+                  : `Rooms ${roomList.map((x) => x.number).join(", ")} · ${roomList.length} rooms`;
             return (
               <li key={r.id}>
                 <Card className="space-y-3">
@@ -208,10 +220,7 @@ async function ReservationList({ searchParams }: { searchParams: Promise<SP> }) 
                   </div>
 
                   <div className="text-sm text-muted-foreground">
-                    <p>
-                      Room {r.room?.number ?? "—"}
-                      {r.room?.roomType ? ` · ${r.room.roomType.name}` : ""}
-                    </p>
+                    <p>{roomLabel}</p>
                     <p className="mt-0.5">
                       {fmtDate(r.checkIn)} → {fmtDate(r.checkOut)} · {nights}n
                     </p>

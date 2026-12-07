@@ -7,7 +7,7 @@ import { NewBookingForm } from "./new-booking-form";
 export default function NewBookingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ room?: string }>;
+  searchParams: Promise<{ room?: string; guest?: string }>;
 }) {
   return (
     <Suspense fallback={<FormSkeleton />}>
@@ -19,10 +19,17 @@ export default function NewBookingPage({
 async function BookingFormLoader({
   searchParams,
 }: {
-  searchParams: Promise<{ room?: string }>;
+  searchParams: Promise<{ room?: string; guest?: string }>;
 }) {
   await connection();
-  const { room: preselectRoomId } = await searchParams;
+  const { room: preselectRoomId, guest: guestId } = await searchParams;
+
+  const preGuest = guestId
+    ? await prisma.guest.findUnique({
+        where: { id: guestId },
+        select: { id: true, name: true, phone: true, email: true, idType: true, idDocument: true },
+      })
+    : null;
 
   const roomTypes = await prisma.roomType.findMany({
     include: {
@@ -44,6 +51,7 @@ async function BookingFormLoader({
   return (
     <NewBookingForm
       preselectRoomId={preselectRoomId}
+      preGuest={preGuest ?? undefined}
       roomTypes={roomTypes.map((t) => ({
         id: t.id,
         name: t.name,

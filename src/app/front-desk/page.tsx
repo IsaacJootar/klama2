@@ -215,7 +215,12 @@ async function ReservationList({ searchParams }: { searchParams: Promise<SP> }) 
                 <Card className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate font-semibold">{r.guest.name}</p>
+                      <Link
+                        href={`/guests/${r.guest.id}`}
+                        className="block truncate font-semibold hover:text-brand-700 hover:underline"
+                      >
+                        {r.guest.name}
+                      </Link>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         #{displayRef(r)}
                         {r.guest.phone ? ` · ${r.guest.phone}` : ""}

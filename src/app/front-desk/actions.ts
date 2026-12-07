@@ -22,6 +22,7 @@ async function uniqueReference(): Promise<string> {
 }
 
 const bookingSchema = z.object({
+  guestId: z.string().trim().optional(), // set when booking from an existing profile
   guestName: z.string().trim().min(1, "Guest name is required."),
   guestPhone: z.string().trim().optional(),
   guestEmail: z.string().trim().optional(),
@@ -45,6 +46,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Please check the form." };
   }
   const {
+    guestId,
     guestName,
     guestPhone,
     guestEmail,
@@ -137,15 +139,38 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
   const netTotal = Math.max(0, roomCharge - discountAmount);
   const paidNow = payment === "Paid" && netTotal > 0;
 
-  const guest = await prisma.guest.create({
-    data: {
-      name: guestName,
-      phone: guestPhone || null,
-      email: guestEmail || null,
-      idType: idType || null,
-      idDocument: idNumber || null,
-    },
-  });
+  // Booking from a profile reuses that guest (keeping stay history on one
+  // record); supplied values update the profile, blanks leave it untouched.
+  // Otherwise a fresh guest is created.
+  let guest:
+    | Awaited<ReturnType<typeof prisma.guest.create>>
+    | null = null;
+  if (guestId) {
+    const existing = await prisma.guest.findUnique({ where: { id: guestId } });
+    if (existing) {
+      guest = await prisma.guest.update({
+        where: { id: existing.id },
+        data: {
+          name: guestName,
+          phone: guestPhone || existing.phone,
+          email: guestEmail || existing.email,
+          idType: idType || existing.idType,
+          idDocument: idNumber || existing.idDocument,
+        },
+      });
+    }
+  }
+  if (!guest) {
+    guest = await prisma.guest.create({
+      data: {
+        name: guestName,
+        phone: guestPhone || null,
+        email: guestEmail || null,
+        idType: idType || null,
+        idDocument: idNumber || null,
+      },
+    });
+  }
 
   const reference = await uniqueReference();
 

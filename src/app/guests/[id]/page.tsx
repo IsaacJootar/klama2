@@ -9,23 +9,37 @@ import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { invoiceTotals } from "@/lib/invoice";
 import { STATUS_META, nightsBetween, fmtDate, displayRef, ID_TYPE_LABEL } from "@/lib/reservation";
+import { GuestToast } from "../guest-toast";
 
-export default function GuestProfilePage({ params }: { params: Promise<{ id: string }> }) {
+export default function GuestProfilePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ updated?: string }>;
+}) {
   return (
     <div className="space-y-5">
       <Link href="/guests" className="text-sm font-medium text-muted-foreground hover:text-foreground">
         ← Guests
       </Link>
       <Suspense fallback={<ProfileSkeleton />}>
-        <Profile params={params} />
+        <Profile params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Profile({ params }: { params: Promise<{ id: string }> }) {
+async function Profile({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ updated?: string }>;
+}) {
   await connection();
   const { id } = await params;
+  const { updated } = await searchParams;
 
   const guest = await prisma.guest.findUnique({
     where: { id },
@@ -57,14 +71,23 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="space-y-6">
+      <GuestToast updated={updated} />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">{guest.name}</h1>
-        <Link
-          href={`/front-desk/new?guest=${guest.id}`}
-          className="rounded-lg border border-brand-600 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
-        >
-          New booking
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href={`/guests/${guest.id}/edit`}
+            className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            Edit
+          </Link>
+          <Link
+            href={`/front-desk/new?guest=${guest.id}`}
+            className="rounded-lg border border-brand-600 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
+          >
+            New booking
+          </Link>
+        </div>
       </header>
 
       {/* Contact & ID */}

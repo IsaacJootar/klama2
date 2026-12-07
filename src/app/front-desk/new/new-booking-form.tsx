@@ -51,12 +51,23 @@ function longDate(s: string) {
   });
 }
 
+type PreGuest = {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  idType: string | null;
+  idDocument: string | null;
+};
+
 export function NewBookingForm({
   roomTypes,
   preselectRoomId,
+  preGuest,
 }: {
   roomTypes: RoomTypeLite[];
   preselectRoomId?: string;
+  preGuest?: PreGuest;
 }) {
   const router = useRouter();
   const [state, formAction] = useActionState<ActionState, FormData>(createBooking, null);
@@ -68,7 +79,7 @@ export function NewBookingForm({
   const [checkOut, setCheckOut] = useState(iso(tomorrow));
   const [market, setMarket] = useState<BookingMarket>("domestic");
   const [selectedIds, setSelectedIds] = useState<string[]>(preselectRoomId ? [preselectRoomId] : []);
-  const [guestName, setGuestName] = useState("");
+  const [guestName, setGuestName] = useState(preGuest?.name ?? "");
   const [discountKind, setDiscountKind] = useState<"none" | "percent" | "fixed">("none");
   const [discountValue, setDiscountValue] = useState("");
 
@@ -455,6 +466,7 @@ export function NewBookingForm({
                 </div>
 
                 <form action={formAction} className="space-y-3">
+                  {preGuest ? <input type="hidden" name="guestId" value={preGuest.id} /> : null}
                   <input type="hidden" name="roomIds" value={selectedIds.join(",")} />
                   <input type="hidden" name="checkIn" value={checkIn} />
                   <input type="hidden" name="checkOut" value={checkOut} />
@@ -480,6 +492,7 @@ export function NewBookingForm({
                         id="guestPhone"
                         name="guestPhone"
                         type="tel"
+                        defaultValue={preGuest?.phone ?? ""}
                         placeholder="080..."
                         autoComplete="off"
                       />
@@ -490,6 +503,7 @@ export function NewBookingForm({
                         id="guestEmail"
                         name="guestEmail"
                         type="email"
+                        defaultValue={preGuest?.email ?? ""}
                         placeholder="Optional"
                         autoComplete="off"
                       />
@@ -499,7 +513,7 @@ export function NewBookingForm({
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <Label htmlFor="idType">ID type</Label>
-                      <Select id="idType" name="idType" defaultValue="">
+                      <Select id="idType" name="idType" defaultValue={preGuest?.idType ?? ""}>
                         <option value="">Not taken yet</option>
                         {ID_TYPES.map((t) => (
                           <option key={t} value={t}>
@@ -513,6 +527,7 @@ export function NewBookingForm({
                       <Input
                         id="idNumber"
                         name="idNumber"
+                        defaultValue={preGuest?.idDocument ?? ""}
                         placeholder="Optional"
                         autoComplete="off"
                       />

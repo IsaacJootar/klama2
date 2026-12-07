@@ -2,6 +2,23 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
+// PBKDF2 password hashing (matches src/lib/password.ts).
+function toHex(b) {
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+async function hashPassword(pw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, [
+    "deriveBits",
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 100_000, hash: "SHA-256" },
+    key,
+    256,
+  );
+  return `${toHex(salt)}:${toHex(new Uint8Array(bits))}`;
+}
+
 function today(hour = 12) {
   const d = new Date();
   d.setHours(hour, 0, 0, 0);
@@ -34,13 +51,30 @@ async function reset() {
 async function main() {
   await reset();
 
-  // --- Staff ---
+  // --- Staff --- (all seeded with the dev password "changeme")
+  const devPassword = await hashPassword("changeme");
   const cashier = await prisma.user.create({
     data: {
       name: "Front Desk",
       email: "desk@hotel.local",
       role: "receptionist",
-      password: "changeme", // placeholder; auth comes in a later phase
+      password: devPassword,
+    },
+  });
+  await prisma.user.create({
+    data: {
+      name: "Hotel Manager",
+      email: "manager@hotel.local",
+      role: "manager",
+      password: devPassword,
+    },
+  });
+  await prisma.user.create({
+    data: {
+      name: "Housekeeping",
+      email: "housekeeping@hotel.local",
+      role: "housekeeping",
+      password: devPassword,
     },
   });
 

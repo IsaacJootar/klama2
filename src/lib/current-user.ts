@@ -1,8 +1,26 @@
+import { cookies } from "next/headers";
 import { prisma } from "./db";
+import { COOKIE_NAME, verifyToken } from "./auth-shared";
 
-// Placeholder for auth (added in a later phase): the acting staff member is
-// simply the first user on record. Used to attribute payments and shifts.
+export type CurrentUser = { id: string; name: string; email: string; role: string };
+
+// The signed-in staff member, from the verified session cookie, or null.
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  const token = (await cookies()).get(COOKIE_NAME)?.value;
+  const userId = await verifyToken(token);
+  if (!userId) return null;
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, email: true, role: true },
+  });
+}
+
+// The acting staff member's id, used to attribute payments and shifts.
+// Falls back to the first user on record if there is no session (e.g. before
+// sign-in is enforced).
 export async function getActingUserId(): Promise<string | null> {
-  const user = await prisma.user.findFirst({ orderBy: { createdAt: "asc" } });
-  return user?.id ?? null;
+  const user = await getCurrentUser();
+  if (user) return user.id;
+  const first = await prisma.user.findFirst({ orderBy: { createdAt: "asc" } });
+  return first?.id ?? null;
 }

@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { roleLabel } from "@/lib/roles";
+import { logout } from "@/app/login/actions";
 
 type Item = { href: string; label: string; icon: (p: { className?: string }) => React.ReactNode };
+
+type ShellUser = { name: string; email: string; role: string } | null;
 
 const NAV: Item[] = [
   { href: "/", label: "Today", icon: IconHome },
@@ -18,8 +22,17 @@ function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+function initial(name: string) {
+  return name.trim().charAt(0).toUpperCase() || "?";
+}
+
+export function AppShell({ children, user }: { children: React.ReactNode; user: ShellUser }) {
   const pathname = usePathname();
+
+  // The login page renders on its own, outside the app chrome.
+  if (pathname === "/login") {
+    return <main className="flex min-h-dvh items-center justify-center p-4">{children}</main>;
+  }
 
   return (
     <div className="min-h-dvh md:pl-60">
@@ -49,12 +62,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
+        {user && (
+          <div className="border-t border-border p-3">
+            <div className="flex items-center gap-3 rounded-lg px-2 py-2">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">
+                {initial(user.name)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
+                <p className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</p>
+              </div>
+            </div>
+            <form action={logout}>
+              <button
+                type="submit"
+                className="mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <IconLogout className="h-5 w-5" />
+                Sign out
+              </button>
+            </form>
+          </div>
+        )}
       </aside>
 
       {/* Mobile top bar */}
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-surface/90 px-4 backdrop-blur md:hidden">
         <IconHome className="h-5 w-5 text-brand-700" />
         <span className="text-base font-bold tracking-tight">Hotel</span>
+        {user && (
+          <form action={logout} className="ml-auto">
+            <button
+              type="submit"
+              className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground"
+              aria-label="Sign out"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700">
+                {initial(user.name)}
+              </span>
+              <IconLogout className="h-4 w-4" />
+            </button>
+          </form>
+        )}
       </header>
 
       {/* Content */}
@@ -116,6 +165,13 @@ function IconReceipt({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5 3v18l2-1.3 2 1.3 2-1.3 2 1.3 2-1.3 2 1.3V3l-2 1.3L14 3l-2 1.3L10 3 8 4.3 6 3Z" /><path d="M9 8h6" /><path d="M9 12h6" />
+    </svg>
+  );
+}
+function IconLogout({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" />
     </svg>
   );
 }

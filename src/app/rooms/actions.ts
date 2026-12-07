@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { roomStatusMeta } from "@/lib/room";
+import { logActivity } from "@/lib/activity";
 
 export type RoomActionState = { ok: boolean; message: string } | null;
 
@@ -24,7 +25,15 @@ export async function updateRoomStatus(_prev: RoomActionState, formData: FormDat
 
   await prisma.room.update({ where: { id: room.id }, data: { status: parsed.data.status } });
 
+  await logActivity({
+    action: "housekeeping.status",
+    summary: `Room ${room.number} → ${roomStatusMeta(parsed.data.status).label}`,
+    entity: "room",
+    entityId: room.id,
+  });
+
   revalidatePath("/rooms");
+  revalidatePath("/rooms/housekeeping");
   revalidatePath("/");
 
   return { ok: true, message: `Room ${room.number} — ${roomStatusMeta(parsed.data.status).label}.` };

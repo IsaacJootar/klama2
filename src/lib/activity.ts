@@ -19,6 +19,7 @@ export const ACTIVITY_META: Record<string, { label: string; tone: Tone }> = {
   "expense.delete": { label: "Expense removed", tone: "red" },
   "guest.create": { label: "Guest added", tone: "purple" },
   "guest.update": { label: "Guest updated", tone: "purple" },
+  "housekeeping.status": { label: "Housekeeping", tone: "blue" },
 };
 
 export function activityMeta(action: string): { label: string; tone: Tone } {

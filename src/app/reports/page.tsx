@@ -5,9 +5,24 @@ import { naira } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
+import { Label, Input } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
 import { invoiceTotals } from "@/lib/invoice";
 import { categoryTone } from "@/lib/expense";
 import { methodLabel } from "@/lib/payment";
+
+function ymd(d: Date) {
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+function parseYmd(s?: string) {
+  if (!s) return null;
+  const [y, m, d] = s.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const dt = new Date(y, m - 1, d);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
 
 function startOfToday() {
   const d = new Date();
@@ -22,7 +37,11 @@ function monthLabel() {
   return new Date().toLocaleDateString("en-NG", { month: "long", year: "numeric" });
 }
 
-export default function ReportsPage() {
+export default function ReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string; to?: string }>;
+}) {
   return (
     <div className="space-y-5">
       <header>
@@ -31,6 +50,9 @@ export default function ReportsPage() {
       </header>
       <Suspense fallback={<ReportsSkeleton />}>
         <Closeout />
+      </Suspense>
+      <Suspense fallback={<div className="h-56 animate-pulse rounded-xl bg-muted" />}>
+        <RangeReport searchParams={searchParams} />
       </Suspense>
       <Suspense fallback={<div className="h-56 animate-pulse rounded-xl bg-muted" />}>
         <RevenueTrend />
@@ -46,6 +68,65 @@ function groupSum<T>(rows: T[], key: (r: T) => string, amt: (r: T) => number) {
   const m = new Map<string, number>();
   for (const r of rows) m.set(key(r), (m.get(key(r)) ?? 0) + amt(r));
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+async function RangeReport({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string; to?: string }>;
+}) {
+  await connection();
+  const { from, to } = await searchParams;
+
+  const start = parseYmd(from) ?? startOfMonth();
+  start.setHours(0, 0, 0, 0);
+  const endInput = parseYmd(to) ?? new Date();
+  const end = new Date(endInput);
+  end.setHours(23, 59, 59, 999);
+
+  const [payments, expenses] = await Promise.all([
+    prisma.payment.findMany({ where: { paidAt: { gte: start, lte: end } }, select: { amount: true } }),
+    prisma.expense.findMany({ where: { spentAt: { gte: start, lte: end } }, select: { amount: true } }),
+  ]);
+
+  const collected = payments.reduce((s, p) => s + p.amount, 0);
+  const spent = expenses.reduce((s, e) => s + e.amount, 0);
+
+  const fromVal = ymd(start);
+  const toVal = ymd(endInput);
+  const qs = `from=${fromVal}&to=${toVal}`;
+  const exportBtn =
+    "rounded-lg border border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground";
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-semibold text-muted-foreground">Custom period</h2>
+      <Card className="space-y-4">
+        <form className="flex flex-wrap items-end gap-3">
+          <div>
+            <Label htmlFor="from">From</Label>
+            <Input id="from" name="from" type="date" defaultValue={fromVal} />
+          </div>
+          <div>
+            <Label htmlFor="to">To</Label>
+            <Input id="to" name="to" type="date" defaultValue={toVal} />
+          </div>
+          <Button type="submit" size="md">Apply</Button>
+        </form>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <StatCard tone="green" label="Collected" value={naira(collected)} sub={`${payments.length} payment${payments.length === 1 ? "" : "s"}`} />
+          <StatCard tone="amber" label="Expenses" value={naira(spent)} sub={`${expenses.length} item${expenses.length === 1 ? "" : "s"}`} />
+          <StatCard tone="brand" label="Net" value={naira(collected - spent)} sub="collected − expenses" />
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <a href={`/reports/export?type=payments&${qs}`} className={exportBtn}>Export payments CSV</a>
+          <a href={`/reports/export?type=expenses&${qs}`} className={exportBtn}>Export expenses CSV</a>
+        </div>
+      </Card>
+    </section>
+  );
 }
 
 async function MonthBreakdown() {

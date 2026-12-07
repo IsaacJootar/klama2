@@ -50,9 +50,14 @@ export default function FrontDeskPage({ searchParams }: { searchParams: Promise<
     <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Front desk</h1>
-        <Link href="/front-desk/new">
-          <Button size="md">New booking</Button>
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href="/guests" className="text-sm font-medium text-muted-foreground hover:text-foreground">
+            Guests
+          </Link>
+          <Link href="/front-desk/new">
+            <Button size="md">New booking</Button>
+          </Link>
+        </div>
       </header>
 
       <Suspense fallback={<ListSkeleton />}>

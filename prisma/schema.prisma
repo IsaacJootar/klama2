@@ -23,6 +23,7 @@ model User {
   createdAt DateTime       @default(now())
   shifts    CashierShift[]
   payments  Payment[]
+  activity  ActivityLog[]
 }
 
 model Guest {
@@ -169,6 +170,21 @@ model ReservationRoom {
   room          Room        @relation(fields: [roomId], references: [id])
 
   @@unique([reservationId, roomId])
+}
+
+// Audit trail: a durable record of notable staff actions (bookings,
+// check-in/out, payments, staff/guest/expense changes). Read on /activity.
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String? // the acting staff member (null if unattributed)
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String // dotted key, e.g. booking.create | payment.record
+  summary   String // human-readable line shown in the feed
+  entity    String? // reservation | invoice | guest | staff | expense
+  entityId  String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 // Generic key/value store for app configuration (e.g. which online

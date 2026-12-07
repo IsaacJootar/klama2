@@ -35,6 +35,7 @@ export function sectionForPath(pathname: string): Section | null {
   if (pathname.startsWith("/settings")) return "admin";
   if (pathname.startsWith("/staff")) return "admin";
   if (pathname.startsWith("/reports")) return "admin";
+  if (pathname.startsWith("/activity")) return "admin";
   if (pathname.startsWith("/rooms/manage")) return "admin";
   if (pathname.startsWith("/front-desk")) return "front-desk";
   if (pathname.startsWith("/guests")) return "front-desk";

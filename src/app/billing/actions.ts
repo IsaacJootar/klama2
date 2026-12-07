@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { invoiceTotals } from "@/lib/invoice";
 import { getActingUserId } from "@/lib/current-user";
+import { logActivity } from "@/lib/activity";
+import { methodLabel } from "@/lib/payment";
 import { naira } from "@/lib/utils";
 import { getUsableProviders, type PaymentProvider } from "@/lib/settings";
 import { initializePayment } from "@/lib/payments";
@@ -27,7 +29,7 @@ export async function recordPayment(_prev: BillingState, formData: FormData): Pr
 
   const invoice = await prisma.invoice.findUnique({
     where: { id: invoiceId },
-    include: { items: true, payments: true },
+    include: { items: true, payments: true, guest: true },
   });
   if (!invoice) return { ok: false, message: "Invoice not found." };
   if (invoice.status === "void") return { ok: false, message: "This invoice is void." };
@@ -37,6 +39,13 @@ export async function recordPayment(_prev: BillingState, formData: FormData): Pr
 
   await prisma.payment.create({
     data: { invoiceId, amount, method, reference: reference || null, userId },
+  });
+
+  await logActivity({
+    action: "payment.record",
+    summary: `${naira(amount)} ${methodLabel(method)} from ${invoice.guest.name}`,
+    entity: "invoice",
+    entityId: invoiceId,
   });
 
   // Settle once the balance reaches zero (a later charge reopens it).
@@ -69,6 +78,13 @@ export async function addCharge(_prev: BillingState, formData: FormData): Promis
   if (invoice.status === "void") return { ok: false, message: "This invoice is void." };
 
   await prisma.invoiceItem.create({ data: { invoiceId, source, description, amount } });
+
+  await logActivity({
+    action: "charge.add",
+    summary: `${naira(amount)} charge — ${description}`,
+    entity: "invoice",
+    entityId: invoiceId,
+  });
 
   // A new charge reopens a settled invoice.
   if (invoice.status === "settled") {

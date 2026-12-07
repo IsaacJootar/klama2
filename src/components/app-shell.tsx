@@ -25,6 +25,7 @@ const NAV: Item[] = [
   { href: "/billing", label: "Billing", section: "billing", icon: IconReceipt },
   { href: "/reports", label: "Reports", section: "admin", icon: IconChart },
   { href: "/staff", label: "Staff", section: "admin", icon: IconUsers },
+  { href: "/activity", label: "Activity", section: "admin", icon: IconActivity },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -294,6 +295,13 @@ function IconChart({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" /><rect x="12" y="8" width="3" height="10" /><rect x="17" y="4" width="3" height="14" />
+    </svg>
+  );
+}
+function IconActivity({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
     </svg>
   );
 }

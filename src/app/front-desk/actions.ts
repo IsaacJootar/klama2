@@ -4,8 +4,9 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { nightsBetween, makeReference, rateFor } from "@/lib/reservation";
+import { nightsBetween, makeReference, rateFor, displayRef } from "@/lib/reservation";
 import { naira } from "@/lib/utils";
+import { logActivity } from "@/lib/activity";
 
 export type ActionState = { ok: boolean; message: string } | null;
 
@@ -174,7 +175,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
 
   const reference = await uniqueReference();
 
-  await prisma.reservation.create({
+  const reservation = await prisma.reservation.create({
     data: {
       guestId: guest.id,
       roomId: ordered[0].id, // primary room (first) for legacy read surfaces
@@ -197,10 +198,17 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
     },
   });
 
+  const roomsLabel = ordered.length === 1 ? `Room ${ordered[0].number}` : `${ordered.length} rooms`;
+  await logActivity({
+    action: "booking.create",
+    summary: `Booked ${reference} for ${guest.name} · ${roomsLabel}`,
+    entity: "reservation",
+    entityId: reservation.id,
+  });
+
   revalidatePath("/");
   revalidatePath("/front-desk");
   revalidatePath("/billing");
-  const roomsLabel = ordered.length === 1 ? `Room ${ordered[0].number}` : `${ordered.length} rooms`;
   // Land on the reservations list with a flash the client turns into a toast.
   redirect(
     `/front-desk?booked=${encodeURIComponent(reference)}&rooms=${encodeURIComponent(roomsLabel)}`,
@@ -226,6 +234,13 @@ export async function checkInReservation(_prev: ActionState, formData: FormData)
     prisma.reservation.update({ where: { id: res.id }, data: { status: "checked_in" } }),
     ...roomIds.map((id) => prisma.room.update({ where: { id }, data: { status: "occupied" } })),
   ]);
+
+  await logActivity({
+    action: "reservation.check_in",
+    summary: `Checked in ${res.guest.name} · ${displayRef(res)}`,
+    entity: "reservation",
+    entityId: res.id,
+  });
 
   revalidatePath("/");
   revalidatePath("/front-desk");
@@ -256,6 +271,16 @@ export async function checkOutReservation(_prev: ActionState, formData: FormData
       ? [prisma.invoice.update({ where: { id: res.invoice.id }, data: { status: "settled" } })]
       : []),
   ]);
+
+  await logActivity({
+    action: "reservation.check_out",
+    summary:
+      balance > 0
+        ? `Checked out ${res.guest.name} · ${displayRef(res)} — ${naira(balance)} outstanding`
+        : `Checked out ${res.guest.name} · ${displayRef(res)}`,
+    entity: "reservation",
+    entityId: res.id,
+  });
 
   revalidatePath("/");
   revalidatePath("/front-desk");

@@ -29,6 +29,9 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   if (!user || !(await verifyPassword(password, user.password))) {
     return { ok: false, message: "Wrong email or password." };
   }
+  if (!user.active) {
+    return { ok: false, message: "This account is inactive. Contact your manager." };
+  }
 
   const token = await createToken(user.id, user.role);
   (await cookies()).set(COOKIE_NAME, token, {

@@ -14,10 +14,14 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   const session = await verifyToken(token);
   if (!session) return null;
-  return prisma.user.findUnique({
+  const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, name: true, email: true, role: true },
+    select: { id: true, name: true, email: true, role: true, active: true },
   });
+  // A deactivated (or deleted) account has no current user.
+  if (!user || !user.active) return null;
+  const { active: _active, ...current } = user;
+  return current;
 }
 
 // The acting staff member's id, used to attribute payments and shifts.

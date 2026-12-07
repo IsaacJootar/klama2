@@ -12,7 +12,7 @@ import { StaffToast } from "./staff-toast";
 export default function StaffPage({
   searchParams,
 }: {
-  searchParams: Promise<{ created?: string }>;
+  searchParams: Promise<{ created?: string; updated?: string }>;
 }) {
   return (
     <div className="space-y-5">
@@ -29,9 +29,13 @@ export default function StaffPage({
   );
 }
 
-async function StaffList({ searchParams }: { searchParams: Promise<{ created?: string }> }) {
+async function StaffList({
+  searchParams,
+}: {
+  searchParams: Promise<{ created?: string; updated?: string }>;
+}) {
   await connection();
-  const { created } = await searchParams;
+  const { created, updated } = await searchParams;
   const [me, staff] = await Promise.all([
     getCurrentUser(),
     prisma.user.findMany({
@@ -42,7 +46,7 @@ async function StaffList({ searchParams }: { searchParams: Promise<{ created?: s
 
   return (
     <div className="space-y-2.5">
-      <StaffToast created={created} />
+      <StaffToast created={created} updated={updated} />
       {staff.map((u) => (
         <Link key={u.id} href={`/staff/${u.id}`} className="block">
           <Card

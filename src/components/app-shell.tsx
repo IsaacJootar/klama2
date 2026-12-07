@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,10 @@ function initial(name: string) {
 
 export function AppShell({ children, user }: { children: React.ReactNode; user: ShellUser }) {
   const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // Close the mobile "More" sheet whenever the route changes.
+  useEffect(() => setMoreOpen(false), [pathname]);
 
   // The login page renders on its own, outside the app chrome.
   if (pathname === "/login") {
@@ -44,6 +49,15 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
 
   // Only show the sections this role may use.
   const nav = user ? NAV.filter((item) => canUse(user.role, item.section)) : NAV;
+
+  // On mobile the bottom bar holds a few primary tabs; once a role has more
+  // than will fit comfortably, the overflow moves behind a "More" sheet.
+  const PRIMARY_MAX = 5;
+  const showMore = nav.length > PRIMARY_MAX;
+  const primary = showMore ? nav.slice(0, 4) : nav;
+  const overflow = showMore ? nav.slice(4) : [];
+  const bottomCols = primary.length + (showMore ? 1 : 0);
+  const moreActive = overflow.some((item) => isActive(pathname, item.href));
 
   return (
     <div className="min-h-dvh md:pl-60">
@@ -122,27 +136,98 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
 
       {/* Mobile bottom tab bar — hidden when the role has a single section. */}
       {nav.length > 1 && (
-      <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid border-t border-border bg-surface/95 backdrop-blur md:hidden"
-        style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}
-      >
-        {nav.map((item) => {
-          const active = isActive(pathname, item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
+        <nav
+          className="fixed inset-x-0 bottom-0 z-30 grid border-t border-border bg-surface/95 backdrop-blur md:hidden"
+          style={{ gridTemplateColumns: `repeat(${bottomCols}, minmax(0, 1fr))` }}
+        >
+          {primary.map((item) => {
+            const active = isActive(pathname, item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium",
+                  active ? "text-brand-700" : "text-muted-foreground",
+                )}
+              >
+                <item.icon className="h-5 w-5" />
+                {item.label}
+              </Link>
+            );
+          })}
+          {showMore && (
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-expanded={moreOpen}
               className={cn(
                 "flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium",
-                active ? "text-brand-700" : "text-muted-foreground",
+                moreActive || moreOpen ? "text-brand-700" : "text-muted-foreground",
               )}
             >
-              <item.icon className="h-5 w-5" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
+              <IconMore className="h-5 w-5" />
+              More
+            </button>
+          )}
+        </nav>
+      )}
+
+      {/* Mobile "More" sheet — the overflow nav links, plus sign-out. */}
+      {showMore && moreOpen && (
+        <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="More">
+          <button
+            type="button"
+            aria-label="Close menu"
+            onClick={() => setMoreOpen(false)}
+            className="absolute inset-0 bg-slate-900/40"
+          />
+          <div className="absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-border bg-surface p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-lg">
+            <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" />
+            {user && (
+              <div className="flex items-center gap-3 rounded-lg px-2 py-2">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">
+                  {initial(user.name)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</p>
+                </div>
+              </div>
+            )}
+            <div className="grid grid-cols-3 gap-2 py-1">
+              {overflow.map((item) => {
+                const active = isActive(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-medium",
+                      active
+                        ? "border-brand-200 bg-brand-50 text-brand-700"
+                        : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <item.icon className="h-5 w-5" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+            {user && (
+              <form action={logout} className="mt-1">
+                <button
+                  type="submit"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <IconLogout className="h-4 w-4" />
+                  Sign out
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -195,6 +280,13 @@ function IconUsers({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13A4 4 0 0 1 16 11" />
+    </svg>
+  );
+}
+function IconMore({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" />
     </svg>
   );
 }

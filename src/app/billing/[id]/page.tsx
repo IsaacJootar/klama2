@@ -75,7 +75,15 @@ async function InvoiceDetail({
             {invoice.reservation?.room ? `Room ${invoice.reservation.room.number}` : "No room"}
           </p>
         </div>
-        <Badge tone={meta.tone}>{meta.label}</Badge>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <Badge tone={meta.tone}>{meta.label}</Badge>
+          <Link
+            href={`/billing/${invoice.id}/invoice`}
+            className="rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            Invoice
+          </Link>
+        </div>
       </header>
 
       <StatCard

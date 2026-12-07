@@ -70,9 +70,9 @@ export function AppShell({
   const moreActive = overflow.some((item) => isActive(pathname, item.href));
 
   return (
-    <div className="min-h-dvh md:pl-60">
+    <div className="min-h-dvh md:pl-60 print:!pl-0">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border bg-surface md:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border bg-surface md:flex print:!hidden">
         <div className="flex h-14 items-center gap-2 px-5 text-brand-700">
           <IconHome className="h-5 w-5 shrink-0" />
           <span className="truncate text-base font-bold tracking-tight">{hotelName}</span>
@@ -122,7 +122,7 @@ export function AppShell({
       </aside>
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-surface/90 px-4 backdrop-blur md:hidden">
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-surface/90 px-4 backdrop-blur md:hidden print:!hidden">
         <IconHome className="h-5 w-5 shrink-0 text-brand-700" />
         <span className="truncate text-base font-bold tracking-tight">{hotelName}</span>
         {user && (
@@ -142,12 +142,12 @@ export function AppShell({
       </header>
 
       {/* Content */}
-      <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-5 md:px-8 md:pb-10">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-5 md:px-8 md:pb-10 print:!p-0">{children}</main>
 
       {/* Mobile bottom tab bar — hidden when the role has a single section. */}
       {nav.length > 1 && (
         <nav
-          className="fixed inset-x-0 bottom-0 z-30 grid border-t border-border bg-surface/95 backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid border-t border-border bg-surface/95 backdrop-blur md:hidden print:!hidden"
           style={{ gridTemplateColumns: `repeat(${bottomCols}, minmax(0, 1fr))` }}
         >
           {primary.map((item) => {

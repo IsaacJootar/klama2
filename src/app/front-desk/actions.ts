@@ -36,6 +36,8 @@ const bookingSchema = z.object({
   market: z.enum(["domestic", "international"]).catch("domestic"),
   channel: z.enum(["front_desk", "phone", "whatsapp", "walk_in", "online"]).catch("front_desk"),
   payment: z.enum(["Pending", "Paid"]).catch("Pending"),
+  checkInNow: z.string().optional(), // "yes" for a walk-in checking in on the spot
+
   discountKind: z.enum(["none", "percent", "fixed"]).catch("none"),
   discountValue: z.coerce.number().min(0).catch(0),
   notes: z.string().trim().optional(),
@@ -60,6 +62,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
     market,
     channel,
     payment,
+    checkInNow,
     discountKind,
     discountValue,
     notes,
@@ -73,6 +76,14 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
   if (co <= ci) {
     return { ok: false, message: "Check-out must be after check-in." };
   }
+
+  // A walk-in can be checked in the moment it's booked — but only when the
+  // arrival is today or earlier (checking in ahead of arrival makes no sense).
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const arrivalDay = new Date(ci);
+  arrivalDay.setHours(0, 0, 0, 0);
+  const checkInImmediately = checkInNow === "yes" && arrivalDay.getTime() <= startOfToday.getTime();
 
   const ids = [
     ...new Set(
@@ -182,7 +193,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
       reference,
       checkIn: ci,
       checkOut: co,
-      status: "booked",
+      status: checkInImmediately ? "checked_in" : "booked",
       channel,
       market,
       notes: notes || null,
@@ -206,13 +217,24 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
     entityId: reservation.id,
   });
 
+  // Walk-in: flip the rooms to occupied and record the check-in too.
+  if (checkInImmediately) {
+    await prisma.room.updateMany({ where: { id: { in: ids } }, data: { status: "occupied" } });
+    await logActivity({
+      action: "reservation.check_in",
+      summary: `Checked in ${guest.name} · ${reference}`,
+      entity: "reservation",
+      entityId: reservation.id,
+    });
+    revalidatePath("/rooms");
+  }
+
   revalidatePath("/");
   revalidatePath("/front-desk");
   revalidatePath("/billing");
   // Land on the reservations list with a flash the client turns into a toast.
-  redirect(
-    `/front-desk?booked=${encodeURIComponent(reference)}&rooms=${encodeURIComponent(roomsLabel)}`,
-  );
+  const flash = `/front-desk?booked=${encodeURIComponent(reference)}&rooms=${encodeURIComponent(roomsLabel)}`;
+  redirect(checkInImmediately ? `${flash}&checkedIn=1` : flash);
 }
 
 const idSchema = z.object({ reservationId: z.string().trim().min(1) });

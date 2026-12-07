@@ -82,6 +82,10 @@ export function NewBookingForm({
   const [guestName, setGuestName] = useState(preGuest?.name ?? "");
   const [discountKind, setDiscountKind] = useState<"none" | "percent" | "fixed">("none");
   const [discountValue, setDiscountValue] = useState("");
+  const [checkInNow, setCheckInNow] = useState(false);
+
+  // A walk-in can be checked in on the spot only when arriving today (or earlier).
+  const canWalkIn = checkIn <= iso(today);
 
   const nights = useMemo(() => {
     const ms = new Date(checkOut).getTime() - new Date(checkIn).getTime();
@@ -554,6 +558,25 @@ export function NewBookingForm({
                     </div>
                   </div>
 
+                  {canWalkIn && (
+                    <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-muted/40 p-3">
+                      <input
+                        type="checkbox"
+                        name="checkInNow"
+                        value="yes"
+                        checked={checkInNow}
+                        onChange={(e) => setCheckInNow(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600"
+                      />
+                      <span className="text-sm">
+                        <span className="font-medium">Check this guest in now</span>
+                        <span className="block text-xs text-muted-foreground">
+                          Walk-in — mark the room occupied right away, no separate check-in step.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+
                   <div>
                     <Label htmlFor="discountKind">Staff discount</Label>
                     <div className="grid grid-cols-2 gap-3">
@@ -599,7 +622,7 @@ export function NewBookingForm({
                     size="lg"
                     disabled={nights <= 0 || selectedIds.length === 0}
                   >
-                    Confirm booking · {naira(total)}
+                    {checkInNow && canWalkIn ? "Confirm & check in" : "Confirm booking"} · {naira(total)}
                   </SubmitButton>
                 </form>
               </>

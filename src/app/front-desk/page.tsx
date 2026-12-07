@@ -19,7 +19,7 @@ import { RowActions } from "./row-actions";
 import { FilterBar } from "./filter-bar";
 import { BookedToast } from "./booked-toast";
 
-type SP = { filter?: string; q?: string; pay?: string; booked?: string; rooms?: string };
+type SP = { filter?: string; q?: string; pay?: string; booked?: string; rooms?: string; checkedIn?: string };
 
 type Filter = "active" | "arrivals" | "departures" | "departed";
 
@@ -69,7 +69,7 @@ export default function FrontDeskPage({ searchParams }: { searchParams: Promise<
 
 async function ReservationList({ searchParams }: { searchParams: Promise<SP> }) {
   await connection();
-  const { filter: raw, q: rawQ, pay: rawPay, booked, rooms: bookedRooms } = await searchParams;
+  const { filter: raw, q: rawQ, pay: rawPay, booked, rooms: bookedRooms, checkedIn } = await searchParams;
   const filter: Filter = (["arrivals", "departures", "departed"] as const).includes(raw as never)
     ? (raw as Filter)
     : "active";
@@ -140,7 +140,7 @@ async function ReservationList({ searchParams }: { searchParams: Promise<SP> }) 
 
   return (
     <div className="space-y-4">
-      <BookedToast reference={booked} rooms={bookedRooms} />
+      <BookedToast reference={booked} rooms={bookedRooms} checkedIn={checkedIn} />
       <nav className="flex gap-2 overflow-x-auto pb-1">
         {TABS.map((t) => {
           const active = t.key === filter;

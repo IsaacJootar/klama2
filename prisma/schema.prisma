@@ -46,12 +46,13 @@ model RoomType {
 }
 
 model Room {
-  id           String        @id @default(cuid())
-  number       String        @unique
-  roomTypeId   String
-  roomType     RoomType      @relation(fields: [roomTypeId], references: [id])
-  status       String        @default("ready") // ready | dirty | cleaning | inspection | occupied | out_of_service
-  reservations Reservation[]
+  id               String            @id @default(cuid())
+  number           String            @unique
+  roomTypeId       String
+  roomType         RoomType          @relation(fields: [roomTypeId], references: [id])
+  status           String            @default("ready") // ready | dirty | cleaning | inspection | occupied | out_of_service
+  reservations     Reservation[] // legacy single-room link (primary room)
+  reservationRooms ReservationRoom[]
 }
 
 model Reservation {
@@ -59,8 +60,9 @@ model Reservation {
   reference String?  @unique // short, human-quotable confirmation code e.g. VIS-7K3QD9
   guestId   String
   guest     Guest    @relation(fields: [guestId], references: [id])
-  roomId    String?
+  roomId    String? // primary room (first); all rooms are in `rooms`
   room      Room?    @relation(fields: [roomId], references: [id])
+  rooms     ReservationRoom[]
   checkIn   DateTime
   checkOut  DateTime
   status    String   @default("booked") // booked | checked_in | checked_out | cancelled
@@ -155,6 +157,17 @@ model CashierShift {
   openingFloat Float     @default(0)
   countedCash  Float?
   variance     Float?
+}
+
+// Join: a reservation can hold several rooms, all billed on one invoice.
+model ReservationRoom {
+  id            String      @id @default(cuid())
+  reservationId String
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  roomId        String
+  room          Room        @relation(fields: [roomId], references: [id])
+
+  @@unique([reservationId, roomId])
 }
 
 // Generic key/value store for app configuration (e.g. which online

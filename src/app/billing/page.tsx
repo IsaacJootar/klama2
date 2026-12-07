@@ -37,9 +37,17 @@ export default function BillingPage({
     <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Billing</h1>
-        <Suspense fallback={null}>
-          <PaymentSettingsLink />
-        </Suspense>
+        <div className="flex items-center gap-4">
+          <Link
+            href="/expenses"
+            className="text-sm font-medium text-muted-foreground hover:text-foreground"
+          >
+            Expenses
+          </Link>
+          <Suspense fallback={null}>
+            <PaymentSettingsLink />
+          </Suspense>
+        </div>
       </header>
       <Suspense fallback={<BillingSkeleton />}>
         <InvoiceList searchParams={searchParams} />

@@ -17,6 +17,9 @@ export default function RoomsPage() {
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Rooms</h1>
         <div className="flex items-center gap-2">
+          <Link href="/rooms/housekeeping">
+            <Button variant="secondary" size="md">Housekeeping</Button>
+          </Link>
           <Link href="/rooms/calendar">
             <Button variant="secondary" size="md">Calendar</Button>
           </Link>

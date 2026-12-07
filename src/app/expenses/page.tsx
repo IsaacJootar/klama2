@@ -8,12 +8,17 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { categoryTone } from "@/lib/expense";
+import { ExpenseToast } from "./expense-toast";
 
 function fmtDate(d: Date) {
   return d.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export default function ExpensesPage() {
+export default function ExpensesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ added?: string }>;
+}) {
   return (
     <div className="space-y-5">
       <header className="space-y-3">
@@ -28,19 +33,21 @@ export default function ExpensesPage() {
         </div>
       </header>
       <Suspense fallback={<ExpensesSkeleton />}>
-        <ExpenseList />
+        <ExpenseList searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function ExpenseList() {
+async function ExpenseList({ searchParams }: { searchParams: Promise<{ added?: string }> }) {
   await connection();
+  const { added } = await searchParams;
   const expenses = await prisma.expense.findMany({ orderBy: { spentAt: "desc" } });
   const total = expenses.reduce((s, e) => s + e.amount, 0);
 
   return (
     <div className="space-y-5">
+      <ExpenseToast added={added} />
       <StatCard tone="brand" label="Total spend" value={naira(total)} sub={`${expenses.length} expense(s)`} />
 
       {expenses.length === 0 ? (

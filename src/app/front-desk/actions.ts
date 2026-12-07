@@ -36,6 +36,7 @@ const bookingSchema = z.object({
   market: z.enum(["domestic", "international"]).catch("domestic"),
   channel: z.enum(["front_desk", "phone", "whatsapp", "walk_in", "online"]).catch("front_desk"),
   payment: z.enum(["Pending", "Paid"]).catch("Pending"),
+  method: z.enum(["cash", "transfer", "pos"]).catch("cash"), // how a paid-at-desk booking was settled
   checkInNow: z.string().optional(), // "yes" for a walk-in checking in on the spot
 
   discountKind: z.enum(["none", "percent", "fixed"]).catch("none"),
@@ -62,6 +63,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
     market,
     channel,
     payment,
+    method,
     checkInNow,
     discountKind,
     discountValue,
@@ -203,7 +205,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
           guestId: guest.id,
           status: paidNow ? "settled" : "open",
           items: { create: items },
-          ...(paidNow ? { payments: { create: { amount: netTotal, method: "cash" } } } : {}),
+          ...(paidNow ? { payments: { create: { amount: netTotal, method } } } : {}),
         },
       },
     },

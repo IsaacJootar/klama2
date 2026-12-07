@@ -83,6 +83,7 @@ export function NewBookingForm({
   const [discountKind, setDiscountKind] = useState<"none" | "percent" | "fixed">("none");
   const [discountValue, setDiscountValue] = useState("");
   const [checkInNow, setCheckInNow] = useState(false);
+  const [payment, setPayment] = useState<"Pending" | "Paid">("Pending");
 
   // A walk-in can be checked in on the spot only when arriving today (or earlier).
   const canWalkIn = checkIn <= iso(today);
@@ -551,12 +552,28 @@ export function NewBookingForm({
                     </div>
                     <div>
                       <Label htmlFor="payment">Payment</Label>
-                      <Select id="payment" name="payment" defaultValue="Pending">
+                      <Select
+                        id="payment"
+                        name="payment"
+                        value={payment}
+                        onChange={(e) => setPayment(e.target.value as "Pending" | "Paid")}
+                      >
                         <option value="Pending">Pending — pay later</option>
                         <option value="Paid">Paid — received at desk</option>
                       </Select>
                     </div>
                   </div>
+
+                  {payment === "Paid" && (
+                    <div>
+                      <Label htmlFor="method">How paid</Label>
+                      <Select id="method" name="method" defaultValue="cash">
+                        <option value="cash">Cash</option>
+                        <option value="transfer">Bank transfer</option>
+                        <option value="pos">POS</option>
+                      </Select>
+                    </div>
+                  )}
 
                   {canWalkIn && (
                     <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-muted/40 p-3">

@@ -40,8 +40,8 @@ export function RecordPaymentForm({ invoiceId, balance }: { invoiceId: string; b
           <Field label="Method" htmlFor="method">
             <Select id="method" name="method" defaultValue="cash">
               <option value="cash">Cash</option>
-              <option value="card">Card</option>
-              <option value="transfer">Transfer</option>
+              <option value="transfer">Bank transfer</option>
+              <option value="pos">POS</option>
             </Select>
           </Field>
         </div>

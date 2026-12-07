@@ -16,7 +16,7 @@ export type BillingState = { ok: boolean; message: string } | null;
 const paymentSchema = z.object({
   invoiceId: z.string().trim().min(1),
   amount: z.coerce.number().positive("Enter an amount greater than zero."),
-  method: z.enum(["cash", "card", "transfer"]),
+  method: z.enum(["cash", "card", "transfer", "pos"]),
   reference: z.string().trim().optional(),
 });
 

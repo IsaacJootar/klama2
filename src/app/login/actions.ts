@@ -30,7 +30,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     return { ok: false, message: "Wrong email or password." };
   }
 
-  const token = await createToken(user.id);
+  const token = await createToken(user.id, user.role);
   (await cookies()).set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",

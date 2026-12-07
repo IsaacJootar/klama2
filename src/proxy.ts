@@ -1,31 +1,35 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { COOKIE_NAME, verifyToken } from "@/lib/auth-shared";
+import { canAccessPath, homePathFor } from "@/lib/permissions";
 
 // Proxy (formerly Middleware) runs on the Node.js runtime in Next 16, so the
-// Web Crypto token check in auth-shared works here. It guards every page: an
-// unauthenticated request is sent to /login with a `next` param to return to.
-
-const PUBLIC_PATHS = ["/login"];
+// Web Crypto token check in auth-shared works here. It guards every page:
+//  - no valid session  -> /login (with a `next` param to return to)
+//  - session, wrong role for the path -> the role's own home section
+// The role travels in the signed token, so no database lookup is needed here.
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   const token = request.cookies.get(COOKIE_NAME)?.value;
-  const userId = await verifyToken(token);
+  const session = await verifyToken(token);
 
   // Signed-in users never need the login page.
   if (pathname === "/login") {
-    if (userId) return NextResponse.redirect(new URL("/", request.url));
+    if (session) return NextResponse.redirect(new URL(homePathFor(session.role), request.url));
     return NextResponse.next();
   }
 
-  if (PUBLIC_PATHS.includes(pathname)) return NextResponse.next();
-
-  if (!userId) {
+  if (!session) {
     const url = new URL("/login", request.url);
     url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
+  }
+
+  // Authenticated, but this role may not use this section.
+  if (!canAccessPath(session.role, pathname)) {
+    return NextResponse.redirect(new URL(homePathFor(session.role), request.url));
   }
 
   return NextResponse.next();

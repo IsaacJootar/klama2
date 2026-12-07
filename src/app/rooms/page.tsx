@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { naira } from "@/lib/utils";
 import { ROOM_STATUS_ORDER, roomStatusMeta } from "@/lib/room";
+import { getCurrentUser } from "@/lib/current-user";
+import { canUse } from "@/lib/permissions";
 import { RoomActions } from "./room-actions";
 
 export default function RoomsPage() {
@@ -14,9 +16,9 @@ export default function RoomsPage() {
     <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Rooms</h1>
-        <Link href="/rooms/manage">
-          <Button variant="secondary" size="md">Manage</Button>
-        </Link>
+        <Suspense fallback={null}>
+          <ManageLink />
+        </Suspense>
       </header>
       <Suspense fallback={<BoardSkeleton />}>
         <RoomBoard />
@@ -25,8 +27,23 @@ export default function RoomsPage() {
   );
 }
 
+// Room/rate setup is configuration — only managers see it.
+async function ManageLink() {
+  const user = await getCurrentUser();
+  if (!user || !canUse(user.role, "admin")) return null;
+  return (
+    <Link href="/rooms/manage">
+      <Button variant="secondary" size="md">Manage</Button>
+    </Link>
+  );
+}
+
 async function RoomBoard() {
   await connection();
+
+  // Only front-desk roles can turn a free room into a booking.
+  const user = await getCurrentUser();
+  const canBook = !!user && canUse(user.role, "front-desk");
 
   const rooms = await prisma.room.findMany({
     include: {
@@ -111,7 +128,7 @@ async function RoomBoard() {
                     {occupant ?? " "}
                   </p>
                   <RoomActions roomId={r.id} status={r.status} />
-                  {r.status !== "occupied" && r.status !== "out_of_service" && (
+                  {canBook && r.status !== "occupied" && r.status !== "out_of_service" && (
                     <Link
                       href={`/front-desk/new?room=${r.id}`}
                       className="rounded-lg border border-brand-600 px-2 py-1 text-center text-xs font-medium text-brand-700 hover:bg-brand-50"

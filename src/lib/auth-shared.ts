@@ -32,22 +32,26 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-// Token shape: `${userId}.${expiresAtMs}.${hmacHex(userId.exp)}`.
-export async function createToken(userId: string): Promise<string> {
+export type Session = { userId: string; role: string };
+
+// Token shape: `${userId}.${role}.${expiresAtMs}.${hmacHex(userId.role.exp)}`.
+// The role is carried in the signed token so the proxy can gate routes by role
+// without a database lookup. A role change takes effect on the next sign-in.
+export async function createToken(userId: string, role: string): Promise<string> {
   const exp = Date.now() + SESSION_DAYS * 86_400_000;
-  const sig = await hmacHex(`${userId}.${exp}`);
-  return `${userId}.${exp}.${sig}`;
+  const sig = await hmacHex(`${userId}.${role}.${exp}`);
+  return `${userId}.${role}.${exp}.${sig}`;
 }
 
-// Returns the userId if the token is well-formed, unexpired and correctly
+// Returns the session if the token is well-formed, unexpired and correctly
 // signed; otherwise null.
-export async function verifyToken(token: string | undefined): Promise<string | null> {
+export async function verifyToken(token: string | undefined): Promise<Session | null> {
   if (!token) return null;
   const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  const [userId, expStr, sig] = parts;
+  if (parts.length !== 4) return null;
+  const [userId, role, expStr, sig] = parts;
   const exp = Number(expStr);
-  if (!userId || !Number.isFinite(exp) || Date.now() > exp) return null;
-  const expected = await hmacHex(`${userId}.${expStr}`);
-  return safeEqual(expected, sig) ? userId : null;
+  if (!userId || !role || !Number.isFinite(exp) || Date.now() > exp) return null;
+  const expected = await hmacHex(`${userId}.${role}.${expStr}`);
+  return safeEqual(expected, sig) ? { userId, role } : null;
 }

@@ -12,10 +12,10 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   // (e.g. the layout) isn't flagged for reading the clock while prerendering.
   await connection();
   const token = (await cookies()).get(COOKIE_NAME)?.value;
-  const userId = await verifyToken(token);
-  if (!userId) return null;
+  const session = await verifyToken(token);
+  if (!session) return null;
   return prisma.user.findUnique({
-    where: { id: userId },
+    where: { id: session.userId },
     select: { id: true, name: true, email: true, role: true },
   });
 }

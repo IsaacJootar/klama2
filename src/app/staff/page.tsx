@@ -7,8 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { roleLabel, roleTone } from "@/lib/roles";
 import { getCurrentUser } from "@/lib/current-user";
+import { StaffToast } from "./staff-toast";
 
-export default function StaffPage() {
+export default function StaffPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ created?: string }>;
+}) {
   return (
     <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
@@ -18,14 +23,15 @@ export default function StaffPage() {
         </Link>
       </header>
       <Suspense fallback={<StaffSkeleton />}>
-        <StaffList />
+        <StaffList searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function StaffList() {
+async function StaffList({ searchParams }: { searchParams: Promise<{ created?: string }> }) {
   await connection();
+  const { created } = await searchParams;
   const [me, staff] = await Promise.all([
     getCurrentUser(),
     prisma.user.findMany({
@@ -36,6 +42,7 @@ async function StaffList() {
 
   return (
     <div className="space-y-2.5">
+      <StaffToast created={created} />
       {staff.map((u) => (
         <Link key={u.id} href={`/staff/${u.id}`} className="block">
           <Card

@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { invoiceStatusMeta, invoiceTotals } from "@/lib/invoice";
+import { getCurrentUser } from "@/lib/current-user";
+import { canUse } from "@/lib/permissions";
 import { ShiftCard, type ShiftInfo } from "./shift-card";
 
 type Filter = "open" | "settled" | "all";
@@ -35,17 +37,28 @@ export default function BillingPage({
     <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Billing</h1>
-        <Link
-          href="/settings/payments"
-          className="text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
-          Payment settings
-        </Link>
+        <Suspense fallback={null}>
+          <PaymentSettingsLink />
+        </Suspense>
       </header>
       <Suspense fallback={<BillingSkeleton />}>
         <InvoiceList searchParams={searchParams} />
       </Suspense>
     </div>
+  );
+}
+
+// Payment-gateway settings are configuration — only managers see the link.
+async function PaymentSettingsLink() {
+  const user = await getCurrentUser();
+  if (!user || !canUse(user.role, "admin")) return null;
+  return (
+    <Link
+      href="/settings/payments"
+      className="text-sm font-medium text-muted-foreground hover:text-foreground"
+    >
+      Payment settings
+    </Link>
   );
 }
 

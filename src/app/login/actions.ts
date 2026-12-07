@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
 import { createToken, COOKIE_NAME, SESSION_DAYS } from "@/lib/auth-shared";
+import { canAccessPath, homePathFor } from "@/lib/permissions";
 
 export type LoginState = { ok: false; message: string } | null;
 
@@ -38,8 +39,11 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     secure: process.env.NODE_ENV === "production",
   });
 
-  // Only follow a local path, never an external URL.
-  const dest = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  // Follow `next` only when it is a local path this role may actually open;
+  // otherwise send them to their own home section.
+  const wantsNext = !!next && next.startsWith("/") && !next.startsWith("//");
+  const dest =
+    wantsNext && canAccessPath(user.role, next!) ? next! : homePathFor(user.role);
   redirect(dest);
 }
 

@@ -4,18 +4,24 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { roleLabel } from "@/lib/roles";
+import { canUse, type Section } from "@/lib/permissions";
 import { logout } from "@/app/login/actions";
 
-type Item = { href: string; label: string; icon: (p: { className?: string }) => React.ReactNode };
+type Item = {
+  href: string;
+  label: string;
+  section: Section;
+  icon: (p: { className?: string }) => React.ReactNode;
+};
 
 type ShellUser = { name: string; email: string; role: string } | null;
 
 const NAV: Item[] = [
-  { href: "/", label: "Today", icon: IconHome },
-  { href: "/front-desk", label: "Front desk", icon: IconDesk },
-  { href: "/rooms", label: "Rooms", icon: IconBed },
-  { href: "/restaurant", label: "Restaurant", icon: IconFork },
-  { href: "/billing", label: "Billing", icon: IconReceipt },
+  { href: "/", label: "Today", section: "today", icon: IconHome },
+  { href: "/front-desk", label: "Front desk", section: "front-desk", icon: IconDesk },
+  { href: "/rooms", label: "Rooms", section: "rooms", icon: IconBed },
+  { href: "/restaurant", label: "Restaurant", section: "restaurant", icon: IconFork },
+  { href: "/billing", label: "Billing", section: "billing", icon: IconReceipt },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -34,6 +40,9 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
     return <main className="flex min-h-dvh items-center justify-center p-4">{children}</main>;
   }
 
+  // Only show the sections this role may use.
+  const nav = user ? NAV.filter((item) => canUse(user.role, item.section)) : NAV;
+
   return (
     <div className="min-h-dvh md:pl-60">
       {/* Desktop sidebar */}
@@ -43,7 +52,7 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
           <span className="text-base font-bold tracking-tight">Hotel</span>
         </div>
         <nav className="flex-1 space-y-1 px-3 py-2">
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const active = isActive(pathname, item.href);
             return (
               <Link
@@ -109,9 +118,13 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
       {/* Content */}
       <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-5 md:px-8 md:pb-10">{children}</main>
 
-      {/* Mobile bottom tab bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 backdrop-blur md:hidden">
-        {NAV.map((item) => {
+      {/* Mobile bottom tab bar — hidden when the role has a single section. */}
+      {nav.length > 1 && (
+      <nav
+        className="fixed inset-x-0 bottom-0 z-30 grid border-t border-border bg-surface/95 backdrop-blur md:hidden"
+        style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}
+      >
+        {nav.map((item) => {
           const active = isActive(pathname, item.href);
           return (
             <Link
@@ -128,6 +141,7 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
           );
         })}
       </nav>
+      )}
     </div>
   );
 }

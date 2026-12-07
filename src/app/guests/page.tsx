@@ -17,7 +17,15 @@ export default function GuestsPage({
         <Link href="/front-desk" className="text-sm font-medium text-muted-foreground hover:text-foreground">
           ← Front desk
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">Guests</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold tracking-tight">Guests</h1>
+          <Link
+            href="/guests/new"
+            className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-700"
+          >
+            New guest
+          </Link>
+        </div>
       </header>
       <Suspense fallback={<GuestsSkeleton />}>
         <GuestList searchParams={searchParams} />

@@ -17,6 +17,7 @@ export const ACTIVITY_META: Record<string, { label: string; tone: Tone }> = {
   "staff.reset_password": { label: "Password reset", tone: "amber" },
   "expense.create": { label: "Expense", tone: "amber" },
   "expense.delete": { label: "Expense removed", tone: "red" },
+  "guest.create": { label: "Guest added", tone: "purple" },
   "guest.update": { label: "Guest updated", tone: "purple" },
 };
 

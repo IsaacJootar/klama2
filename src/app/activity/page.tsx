@@ -18,7 +18,7 @@ const FILTERS = [
     label: "Staff",
     actions: ["staff.create", "staff.update", "staff.activate", "staff.deactivate", "staff.reset_password"],
   },
-  { key: "guests", label: "Guests", actions: ["guest.update"] },
+  { key: "guests", label: "Guests", actions: ["guest.create", "guest.update"] },
 ] as const;
 
 export default function ActivityPage({

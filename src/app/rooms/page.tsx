@@ -16,9 +16,14 @@ export default function RoomsPage() {
     <div className="space-y-5">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Rooms</h1>
-        <Suspense fallback={null}>
-          <ManageLink />
-        </Suspense>
+        <div className="flex items-center gap-2">
+          <Link href="/rooms/calendar">
+            <Button variant="secondary" size="md">Calendar</Button>
+          </Link>
+          <Suspense fallback={null}>
+            <ManageLink />
+          </Suspense>
+        </div>
       </header>
       <Suspense fallback={<BoardSkeleton />}>
         <RoomBoard />

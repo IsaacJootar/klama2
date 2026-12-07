@@ -26,7 +26,8 @@ const bookingSchema = z.object({
   guestEmail: z.string().trim().optional(),
   idType: z.string().trim().optional(),
   idNumber: z.string().trim().optional(),
-  roomId: z.string().trim().min(1, "Please choose a room."),
+  roomIds: z.string().trim().optional(),
+  roomId: z.string().trim().optional(), // legacy single-room field
   checkIn: z.string().trim().min(1, "Check-in date is required."),
   checkOut: z.string().trim().min(1, "Check-out date is required."),
   market: z.enum(["domestic", "international"]).catch("domestic"),
@@ -48,6 +49,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
     guestEmail,
     idType,
     idNumber,
+    roomIds,
     roomId,
     checkIn,
     checkOut,
@@ -68,31 +70,58 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
     return { ok: false, message: "Check-out must be after check-in." };
   }
 
-  const room = await prisma.room.findUnique({ where: { id: roomId }, include: { roomType: true } });
-  if (!room) {
-    return { ok: false, message: "That room no longer exists." };
-  }
-  if (room.status === "out_of_service") {
-    return { ok: false, message: `Room ${room.number} is out of service.` };
+  const ids = [
+    ...new Set(
+      (roomIds || roomId || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (ids.length === 0) {
+    return { ok: false, message: "Please choose at least one room." };
   }
 
-  // Prevent double-booking: no active reservation on this room may overlap
-  // the requested window ([checkIn, checkOut) half-open).
-  const conflict = await prisma.reservation.findFirst({
+  const rooms = await prisma.room.findMany({
+    where: { id: { in: ids } },
+    include: { roomType: true },
+  });
+  if (rooms.length !== ids.length) {
+    return { ok: false, message: "One of the chosen rooms no longer exists." };
+  }
+  const outOfService = rooms.find((r) => r.status === "out_of_service");
+  if (outOfService) {
+    return { ok: false, message: `Room ${outOfService.number} is out of service.` };
+  }
+
+  // Prevent double-booking: no active reservation may already hold any chosen
+  // room over an overlapping window ([checkIn, checkOut) half-open).
+  const conflict = await prisma.reservationRoom.findFirst({
     where: {
-      roomId: room.id,
-      status: { in: ["booked", "checked_in"] },
-      checkIn: { lt: co },
-      checkOut: { gt: ci },
+      roomId: { in: ids },
+      reservation: {
+        status: { in: ["booked", "checked_in"] },
+        checkIn: { lt: co },
+        checkOut: { gt: ci },
+      },
     },
+    include: { room: true },
   });
   if (conflict) {
-    return { ok: false, message: `Room ${room.number} is already booked for those dates.` };
+    return { ok: false, message: `Room ${conflict.room.number} is already booked for those dates.` };
   }
 
   const nights = nightsBetween(ci, co);
-  const rate = rateFor(room.roomType, market);
-  const roomCharge = rate * nights;
+  const byId = new Map(rooms.map((r) => [r.id, r]));
+  const ordered = ids.map((id) => byId.get(id)!);
+
+  const items: { source: string; description: string; amount: number }[] = ordered.map((rm) => ({
+    source: "room",
+    description: `${rm.roomType.name} — Room ${rm.number} · ${nights} night${nights > 1 ? "s" : ""}`,
+    amount: rateFor(rm.roomType, market) * nights,
+  }));
+  const roomCharge = items.reduce((s, it) => s + it.amount, 0);
+
   const discountAmount = Math.min(
     roomCharge,
     discountKind === "percent"
@@ -101,6 +130,9 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
         ? Math.round(discountValue)
         : 0,
   );
+  if (discountAmount > 0) {
+    items.push({ source: "discount", description: "Staff discount", amount: -discountAmount });
+  }
   const netTotal = Math.max(0, roomCharge - discountAmount);
   const paidNow = payment === "Paid" && netTotal > 0;
 
@@ -116,21 +148,10 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
 
   const reference = await uniqueReference();
 
-  const items: { source: string; description: string; amount: number }[] = [
-    {
-      source: "room",
-      description: `${room.roomType.name} room — ${nights} night${nights > 1 ? "s" : ""}`,
-      amount: roomCharge,
-    },
-  ];
-  if (discountAmount > 0) {
-    items.push({ source: "discount", description: "Staff discount", amount: -discountAmount });
-  }
-
   await prisma.reservation.create({
     data: {
       guestId: guest.id,
-      roomId: room.id,
+      roomId: ordered[0].id, // primary room (first) for legacy read surfaces
       reference,
       checkIn: ci,
       checkOut: co,
@@ -138,6 +159,7 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
       channel,
       market,
       notes: notes || null,
+      rooms: { create: ordered.map((rm) => ({ roomId: rm.id })) },
       invoice: {
         create: {
           guestId: guest.id,
@@ -152,7 +174,8 @@ export async function createBooking(_prev: ActionState, formData: FormData): Pro
   revalidatePath("/");
   revalidatePath("/front-desk");
   revalidatePath("/billing");
-  return { ok: true, message: `Booking ${reference} created for ${guestName}.` };
+  const roomsLabel = ordered.length === 1 ? `Room ${ordered[0].number}` : `${ordered.length} rooms`;
+  return { ok: true, message: `Booking ${reference} created for ${guestName} · ${roomsLabel}.` };
 }
 
 const idSchema = z.object({ reservationId: z.string().trim().min(1) });
@@ -163,16 +186,16 @@ export async function checkInReservation(_prev: ActionState, formData: FormData)
 
   const res = await prisma.reservation.findUnique({
     where: { id: parsed.data.reservationId },
-    include: { guest: true },
+    include: { guest: true, rooms: true },
   });
   if (!res) return { ok: false, message: "Reservation not found." };
   if (res.status !== "booked") return { ok: false, message: "Only booked guests can check in." };
 
+  const roomIds = res.rooms.length ? res.rooms.map((r) => r.roomId) : res.roomId ? [res.roomId] : [];
+
   await prisma.$transaction([
     prisma.reservation.update({ where: { id: res.id }, data: { status: "checked_in" } }),
-    ...(res.roomId
-      ? [prisma.room.update({ where: { id: res.roomId }, data: { status: "occupied" } })]
-      : []),
+    ...roomIds.map((id) => prisma.room.update({ where: { id }, data: { status: "occupied" } })),
   ]);
 
   revalidatePath("/");
@@ -187,7 +210,7 @@ export async function checkOutReservation(_prev: ActionState, formData: FormData
 
   const res = await prisma.reservation.findUnique({
     where: { id: parsed.data.reservationId },
-    include: { guest: true, invoice: { include: { items: true, payments: true } } },
+    include: { guest: true, rooms: true, invoice: { include: { items: true, payments: true } } },
   });
   if (!res) return { ok: false, message: "Reservation not found." };
   if (res.status !== "checked_in") return { ok: false, message: "Only in-house guests can check out." };
@@ -195,12 +218,11 @@ export async function checkOutReservation(_prev: ActionState, formData: FormData
   const charges = res.invoice?.items.reduce((s, i) => s + i.amount + i.tax, 0) ?? 0;
   const paid = res.invoice?.payments.reduce((s, p) => s + p.amount, 0) ?? 0;
   const balance = Math.max(0, charges - paid);
+  const roomIds = res.rooms.length ? res.rooms.map((r) => r.roomId) : res.roomId ? [res.roomId] : [];
 
   await prisma.$transaction([
     prisma.reservation.update({ where: { id: res.id }, data: { status: "checked_out" } }),
-    ...(res.roomId
-      ? [prisma.room.update({ where: { id: res.roomId }, data: { status: "dirty" } })]
-      : []),
+    ...roomIds.map((id) => prisma.room.update({ where: { id }, data: { status: "dirty" } })),
     ...(res.invoice && balance <= 0
       ? [prisma.invoice.update({ where: { id: res.invoice.id }, data: { status: "settled" } })]
       : []),

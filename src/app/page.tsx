@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { Card } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
@@ -78,34 +79,46 @@ async function TodayContent() {
       </header>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard tone="blue" label="Arrivals" value={arrivals.length} sub="expected today" />
-        <StatCard tone="amber" label="Departures" value={departures.length} sub="due to check out" />
-        <StatCard tone="brand" label="In house" value={inHouse} sub="guests staying" />
-        <StatCard tone="slate" label="Rooms" value={`${occupied}/${totalRooms}`} sub={`${ready} ready to sell`} />
+        <LinkCard href="/front-desk?filter=arrivals">
+          <StatCard tone="blue" label="Arrivals" value={arrivals.length} sub="expected today" />
+        </LinkCard>
+        <LinkCard href="/front-desk?filter=departures">
+          <StatCard tone="amber" label="Departures" value={departures.length} sub="due to check out" />
+        </LinkCard>
+        <LinkCard href="/front-desk">
+          <StatCard tone="brand" label="In house" value={inHouse} sub="guests staying" />
+        </LinkCard>
+        <LinkCard href="/rooms">
+          <StatCard tone="slate" label="Rooms" value={`${occupied}/${totalRooms}`} sub={`${ready} ready to sell`} />
+        </LinkCard>
       </section>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <StatCard tone="green" label="Payments today" value={naira(todayRevenue)} sub="money received" />
-        <StatCard
-          tone={outstanding > 0 ? "red" : "slate"}
-          label="Outstanding"
-          value={naira(outstanding)}
-          sub="unpaid invoice balances"
-        />
+        <LinkCard href="/billing">
+          <StatCard tone="green" label="Payments today" value={naira(todayRevenue)} sub="money received" />
+        </LinkCard>
+        <LinkCard href="/billing">
+          <StatCard
+            tone={outstanding > 0 ? "red" : "slate"}
+            label="Outstanding"
+            value={naira(outstanding)}
+            sub="unpaid invoice balances"
+          />
+        </LinkCard>
       </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Arrivals</h2>
           <GuestList
-            rows={arrivals.map((r) => ({ id: r.id, name: r.guest.name, room: roomLabel(r) }))}
+            rows={arrivals.map((r) => ({ id: r.id, guestId: r.guestId, name: r.guest.name, room: roomLabel(r) }))}
             empty="No arrivals expected today."
           />
         </Card>
         <Card>
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Departures</h2>
           <GuestList
-            rows={departures.map((r) => ({ id: r.id, name: r.guest.name, room: roomLabel(r) }))}
+            rows={departures.map((r) => ({ id: r.id, guestId: r.guestId, name: r.guest.name, room: roomLabel(r) }))}
             empty="No departures due today."
           />
         </Card>
@@ -114,11 +127,19 @@ async function TodayContent() {
   );
 }
 
+function LinkCard({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="block transition hover:opacity-90">
+      {children}
+    </Link>
+  );
+}
+
 function GuestList({
   rows,
   empty,
 }: {
-  rows: { id: string; name: string; room: string }[];
+  rows: { id: string; guestId: string; name: string; room: string }[];
   empty: string;
 }) {
   if (rows.length === 0) {
@@ -127,11 +148,16 @@ function GuestList({
   return (
     <ul className="divide-y divide-border">
       {rows.map((r) => (
-        <li key={r.id} className="flex items-center justify-between py-2.5">
-          <span className="text-sm font-medium">{r.name}</span>
-          <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-            Room {r.room}
-          </span>
+        <li key={r.id}>
+          <Link
+            href={`/guests/${r.guestId}`}
+            className="flex items-center justify-between py-2.5 hover:text-brand-700"
+          >
+            <span className="text-sm font-medium">{r.name}</span>
+            <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+              Room {r.room}
+            </span>
+          </Link>
         </li>
       ))}
     </ul>

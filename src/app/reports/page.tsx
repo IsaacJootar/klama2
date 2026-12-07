@@ -29,7 +29,77 @@ export default function ReportsPage() {
       <Suspense fallback={<ReportsSkeleton />}>
         <Closeout />
       </Suspense>
+      <Suspense fallback={<div className="h-56 animate-pulse rounded-xl bg-muted" />}>
+        <RevenueTrend />
+      </Suspense>
     </div>
+  );
+}
+
+const TREND_DAYS = 14;
+
+function dayKey(d: Date) {
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+async function RevenueTrend() {
+  await connection();
+  const start = startOfToday();
+  start.setDate(start.getDate() - (TREND_DAYS - 1));
+
+  const payments = await prisma.payment.findMany({
+    where: { paidAt: { gte: start } },
+    select: { amount: true, paidAt: true },
+  });
+
+  const byDay = new Map<string, number>();
+  for (const p of payments) byDay.set(dayKey(p.paidAt), (byDay.get(dayKey(p.paidAt)) ?? 0) + p.amount);
+
+  const bars = Array.from({ length: TREND_DAYS }, (_, i) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    return { date: d, total: byDay.get(dayKey(d)) ?? 0 };
+  });
+
+  const max = Math.max(1, ...bars.map((b) => b.total));
+  const periodTotal = bars.reduce((s, b) => s + b.total, 0);
+  const fmt = (d: Date) => d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" });
+
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold">Revenue — last {TREND_DAYS} days</h2>
+        <span className="text-sm font-semibold tabular-nums">{naira(periodTotal)}</span>
+      </div>
+
+      {periodTotal === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">No payments in this period.</p>
+      ) : (
+        <div>
+          <div className="flex h-40 items-end gap-0.5">
+            {bars.map((b, i) => (
+              <div
+                key={i}
+                title={`${fmt(b.date)}: ${naira(b.total)}`}
+                className="flex h-full flex-1 flex-col justify-end"
+              >
+                <div
+                  className={`w-full rounded-t bg-brand-600 ${b.total > 0 ? "min-h-[3px]" : ""}`}
+                  style={{ height: `${(b.total / max) * 100}%` }}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="mt-1 flex gap-0.5">
+            {bars.map((b, i) => (
+              <span key={i} className="flex-1 text-center text-[10px] tabular-nums text-muted-foreground">
+                {b.date.getDate()}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 
